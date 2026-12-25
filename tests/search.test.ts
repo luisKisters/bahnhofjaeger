@@ -33,6 +33,15 @@ const FIRST_RESULTS = {
     ["friedrichstr", "Berlin-Friedrichstraße"],
     ["friedrichstras", "Berlin-Friedrichstraße"],
     ["neustadt weinstraße", "Neustadt (Weinstr) Hbf"],
+    ["neustadt an der weinstrass", "Neustadt (Weinstr) Hbf"],
+  ],
+  "Bahnhof added to the name": [
+    ["köln bahnhof", "Köln Hbf"],
+    ["bahnhof bonn", "Bonn Hbf"],
+    ["erlangen bahnhof", "Erlangen"],
+    ["erlangen hbf", "Erlangen"],
+    ["münchen ostbahnhof", "München Ost"],
+    ["münster westfalen", "Münster (Westf) Hbf"],
   ],
   "words without the punctuation of the name": [
     ["hamburg altona", "Hamburg-Altona"],
@@ -67,6 +76,35 @@ test("no results for nothing and for nonsense", () => {
   for (const query of ["", "  ", "-", "xyzq"]) assert.deepEqual(names(query), []);
 });
 
+test("main stations stay visible while Hauptbahnhof is typed", () => {
+  const missing = stations
+    .filter(({ name }) => / Hbf$/.test(name))
+    .flatMap((station) =>
+      [..."hauptbahnhof"].map((_, end) => [
+        station.name,
+        station.name.replace("Hbf", "hauptbahnhof".slice(0, end + 1)),
+      ])
+    )
+    .filter(([name, query]) => !names(query).includes(name));
+  assert.deepEqual(missing, []);
+});
+
+test("every station is found with Bahnhof added", () => {
+  const sample = stations.filter((_, index) => index % 20 === 0);
+  const missing = sample
+    .map(({ name }) => name)
+    .filter((name) => searchStations(stations, `${name} Bahnhof`).length === 0);
+  assert.deepEqual(missing, []);
+});
+
+test("the state filter hides other states and does not guess typos", () => {
+  const inState = (query: string, state: string) =>
+    searchStations(stations, query, { state }).map(({ name }) => name);
+  assert.equal(inState("münchen", "Bayern")[0], "München Hbf");
+  assert.equal(inState("müncehn", "Bayern")[0], "München Hbf");
+  assert.deepEqual(inState("köln", "Bayern"), []);
+});
+
 test("exact matches hide typo matches", () => {
   assert.ok(names("essen").every((name) => /essen/i.test(name)));
 });
@@ -74,7 +112,7 @@ test("exact matches hide typo matches", () => {
 test("stations are found by their own name", () => {
   const sample = stations.filter((_, index) => index % 20 === 0);
   const missing = sample.filter(
-    (station) => !searchStations(stations, station.name, 50).some(({ name }) => name === station.name)
+    (station) => !searchStations(stations, station.name, { limit: 50 }).some(({ name }) => name === station.name)
   );
   assert.deepEqual(missing.map(({ name }) => name), []);
 });

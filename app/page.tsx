@@ -1,13 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import StatsCard from "@/app/components/StatsCard";
 import StationProgressBars from "@/app/components/StationProgressBars";
 import { useCollection } from "@/app/lib/CollectionContext";
+import { calculateStats } from "@/app/lib/stats";
 
 export default function HomePage() {
-  const { stats } = useCollection();
+  const { stations, entries } = useCollection();
+  const stats = useMemo(() => calculateStats(stations, entries), [stations, entries]);
 
   return (
     <div className="p-4 pb-32 mt-20">

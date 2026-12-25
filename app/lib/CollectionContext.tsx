@@ -6,20 +6,19 @@ import React, {
   useCallback,
   useMemo,
 } from "react";
-import { Station, CollectionEntry, CollectionStats } from "./db";
+import { Station, CollectionEntry } from "./db";
 import { addStationToCollection, getSortedCollection } from "./collection";
-import { calculateStats } from "./stats";
 import { useInitialization } from "./useInitialization";
 
 interface CollectionContextValue {
   /** True until the stations and the collection have been read for the first time. */
   isLoading: boolean;
   error: Error | null;
-  resetDatabase: () => Promise<void>;
+  /** Deletes everything. Null if only reading failed, because the collection may be intact. */
+  resetDatabase: (() => Promise<void>) | null;
   stations: Station[];
   entries: CollectionEntry[];
   collectedIds: Set<string>;
-  stats: CollectionStats;
   /** Rejects if the station could not be saved. */
   addStation: (station: Station) => Promise<void>;
 }
@@ -38,15 +37,16 @@ export const CollectionProvider = ({
   const [loadError, setLoadError] = useState<Error | null>(null);
 
   const loadCollection = useCallback(async () => {
-    setEntries(await getSortedCollection());
+    try {
+      setEntries(await getSortedCollection());
+    } catch (err) {
+      console.error("Error loading collection:", err);
+      setLoadError(err instanceof Error ? err : new Error("Failed to load collection"));
+    }
   }, []);
 
   useEffect(() => {
-    loadCollection().catch((err) =>
-      setLoadError(
-        err instanceof Error ? err : new Error("Failed to load collection")
-      )
-    );
+    loadCollection();
   }, [loadCollection]);
 
   const addStation = useCallback(
@@ -61,11 +61,10 @@ export const CollectionProvider = ({
     () => ({
       isLoading: stations === null || entries === null,
       error: initError ?? loadError,
-      resetDatabase,
+      resetDatabase: initError && !loadError ? resetDatabase : null,
       stations: stations ?? [],
       entries: entries ?? [],
       collectedIds: new Set(entries?.map((entry) => entry.stationId)),
-      stats: calculateStats(stations ?? [], entries ?? []),
       addStation,
     }),
     [stations, entries, initError, loadError, resetDatabase, addStation]

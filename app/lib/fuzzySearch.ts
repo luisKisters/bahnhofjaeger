@@ -3,12 +3,15 @@ import type { Station } from "./db";
 /** Words that people add or leave out: "Frankfurt am Main" is "Frankfurt (Main)" in the data. */
 const OPTIONAL_WORDS = new Set(["a", "am", "an", "b", "bei", "d", "der", "im", "in"]);
 
-/** Different spellings of the same word. */
-const ALIASES: Record<string, string> = {
-  hauptbahnhof: "hbf",
-  bahnhof: "bf",
-  sankt: "st",
+/** Short forms in the data and what people type instead. */
+const LONG_FORMS: Record<string, string> = {
+  hbf: "hauptbahnhof",
+  bf: "bahnhof",
+  st: "sankt",
 };
+
+/** Words that people add to any station: "Erlangen Bahnhof" is only "Erlangen" in the data. */
+const STATION_WORDS = ["hbf", "hauptbahnhof", "bf", "bahnhof"];
 
 const MIN_SUBSTRING_LENGTH = 3;
 const MIN_TYPO_LENGTH = 4;
@@ -26,14 +29,25 @@ function toWords(text: string): Word[] {
     .map((word) => {
       const composed = word.normalize("NFC");
       const german = composed.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue");
-      const spellings = [german, composed].map((spelling) => {
-        const plain = spelling.normalize("NFD").replace(/\p{Mark}/gu, "");
-        return ALIASES[plain] ?? plain;
-      });
-      // "Weinstraße" is "Weinstr" in the data.
-      const abbreviated = spellings.map((spelling) => spelling.replace(/strasse$/, "str"));
-      return [...new Set([...spellings, ...abbreviated])];
+      const plain = [german, composed].map((spelling) =>
+        spelling.normalize("NFD").replace(/\p{Mark}/gu, "")
+      );
+      return [...new Set(plain)];
     });
+}
+
+/** Adds the short and the long form, so that both match while the user is still typing. */
+function withOtherForms(word: Word): Word {
+  const forms = word.flatMap((spelling) => {
+    const short = Object.keys(LONG_FORMS).find((key) => LONG_FORMS[key] === spelling);
+    return [
+      spelling,
+      LONG_FORMS[spelling] ?? short ?? spelling,
+      spelling.replace(/str$/, "strasse"),
+      spelling.replace(/strasse$/, "str"),
+    ];
+  });
+  return [...new Set(forms)];
 }
 
 /**
@@ -72,7 +86,10 @@ function compareSpelling(query: string, name: string, allowTypos: boolean): numb
   if (query === name) return 1;
   if (name.startsWith(query)) return 0.8;
   if (query.length >= MIN_SUBSTRING_LENGTH && name.includes(query)) return 0.5;
-  return allowTypos ? compareTypo(query, name) : 0;
+  if (!allowTypos) return 0;
+  // "Ostbahnhof" is "Ost" and "Westfalen" is "Westf" in the data.
+  const isShortened = name.length >= MIN_SUBSTRING_LENGTH && query.startsWith(name);
+  return isShortened ? 0.3 : compareTypo(query, name);
 }
 
 function compareWords(query: Word, name: Word, allowTypos: boolean): number {
@@ -100,37 +117,53 @@ const wordCache = new WeakMap<Station, Word[]>();
 function stationWords(station: Station): Word[] {
   let words = wordCache.get(station);
   if (!words) {
-    words = toWords(station.name);
+    words = toWords(station.name).map(withOtherForms);
     wordCache.set(station, words);
   }
   return words;
 }
 
-/** Stations whose name contains every word of the query, best match first. */
+function rankStations(
+  stations: Station[],
+  query: Word[],
+  allowTypos: boolean
+): Station[] {
+  return stations
+    .map((station) => {
+      const words = stationWords(station);
+      const match = scoreName(query, words, allowTypos);
+      // Among similar matches, important stations and short names come first.
+      const rank = match + station.pointValue / 500 - words.length / 100;
+      return { station, match, rank };
+    })
+    .filter(({ match }) => match > 0)
+    .sort((a, b) => b.rank - a.rank || a.station.name.localeCompare(b.station.name, "de"))
+    .map(({ station }) => station);
+}
+
+/**
+ * Stations whose name contains every word of the query, best match first.
+ * Typos only count if no station in any state matches without them. Otherwise
+ * "Köln" in Bavaria would find "Kolbermoor".
+ */
 export function searchStations(
   stations: Station[],
   query: string,
-  limit = 20
+  { state = "", limit = 20 } = {}
 ): Station[] {
-  const queryWords = toWords(query);
-  if (queryWords.length === 0) return [];
+  const words = toWords(query);
+  const nameWords = words.filter(
+    ([word]) => !STATION_WORDS.some((stationWord) => stationWord.startsWith(word))
+  );
+  const queries = [words, nameWords].filter((candidate) => candidate.length > 0);
 
-  const search = (allowTypos: boolean) =>
-    stations
-      .map((station) => {
-        const words = stationWords(station);
-        const match = scoreName(queryWords, words, allowTypos);
-        // Among similar matches, important stations and short names come first.
-        const rank = match + station.pointValue / 500 - words.length / 100;
-        return { station, match, rank };
-      })
-      .filter(({ match }) => match > 0)
-      .sort(
-        (a, b) => b.rank - a.rank || a.station.name.localeCompare(b.station.name, "de")
-      )
-      .slice(0, limit)
-      .map(({ station }) => station);
-
-  const exact = search(false);
-  return exact.length > 0 ? exact : search(true);
+  for (const allowTypos of [false, true]) {
+    for (const candidate of queries) {
+      const found = rankStations(stations, candidate, allowTypos);
+      if (found.length > 0) {
+        return found.filter((station) => !state || station.state === state).slice(0, limit);
+      }
+    }
+  }
+  return [];
 }

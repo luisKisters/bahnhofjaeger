@@ -29,12 +29,14 @@ export default function InitializationScreen({
           >
             Try Again
           </button>
-          <button
-            onClick={resetDatabase}
-            className="w-full py-2 bg-action text-white rounded-md hover:bg-action/80 focus:outline-none focus:ring-2 focus:ring-action"
-          >
-            Reset Database
-          </button>
+          {resetDatabase && (
+            <button
+              onClick={resetDatabase}
+              className="w-full py-2 bg-action text-white rounded-md hover:bg-action/80 focus:outline-none focus:ring-2 focus:ring-action"
+            >
+              Reset Database
+            </button>
+          )}
         </div>
       </div>
     );

@@ -10,7 +10,7 @@ export default function SearchInput() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const { isLoading, stations, collectedIds } = useCollection();
+  const { isLoading, error, stations, collectedIds } = useCollection();
 
   // Typing stays smooth on slow phones, the results follow.
   const deferredQuery = useDeferredValue(query);
@@ -18,10 +18,10 @@ export default function SearchInput() {
     () => [...new Set(stations.map((station) => station.state))].sort((a, b) => a.localeCompare(b, "de")),
     [stations]
   );
-  const results = useMemo(() => {
-    const inState = state ? stations.filter((station) => station.state === state) : stations;
-    return searchStations(inState, deferredQuery);
-  }, [stations, state, deferredQuery]);
+  const results = useMemo(
+    () => searchStations(stations, deferredQuery, { state }),
+    [stations, state, deferredQuery]
+  );
 
   // Focus input on mount
   useEffect(() => {
@@ -34,7 +34,8 @@ export default function SearchInput() {
     inputRef.current?.focus();
   };
 
-  const isOpen = query.trim() !== "";
+  // The error screen with its retry button must stay visible.
+  const isOpen = query.trim() !== "" && !error;
 
   return (
     <div
@@ -76,7 +77,7 @@ export default function SearchInput() {
         {isOpen && (
           <div className="relative mt-3">
             <select
-              className="block w-full p-3 pr-10 text-base bg-background-secondary outline-none rounded-lg appearance-none"
+              className="block w-full p-3 pr-10 text-base bg-background-secondary outline-none focus-visible:ring-2 focus-visible:ring-white rounded-lg appearance-none"
               aria-label="Bundesland"
               value={state}
               onChange={(e) => setState(e.target.value)}
@@ -96,7 +97,7 @@ export default function SearchInput() {
           <p className="text-2xl font-bold">Lädt...</p>
         </div>
       )}
-      {isOpen && !isLoading && results.length === 0 && (
+      {isOpen && !isLoading && query === deferredQuery && results.length === 0 && (
         <p className="px-6 pt-12 text-center text-secondary" role="status">
           {state
             ? `Kein Bahnhof im Bundesland ${state} gefunden. Wähle „Alle Bundesländer“.`
