@@ -1,3 +1,5 @@
+<p align="center"><img src="public/icons/icon.svg" width="96" height="96" alt="Bahnhofjäger icon"></p>
+
 # Bahnhofjäger
 
 Sammle Bahnhöfe der Deutschen Bahn und erhalte Punkte. Eine offline-fähige PWA fürs Handy.
