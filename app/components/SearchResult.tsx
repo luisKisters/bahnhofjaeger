@@ -6,6 +6,9 @@ import { Button } from "./ui/button";
 import { Station } from "../lib/db";
 import { useCollection } from "../lib/CollectionContext";
 
+export const SAVE_FAILED_MESSAGE =
+  "Speichern hat nicht geklappt. Versuch es noch einmal.";
+
 export default function SearchResult({
   station,
   collected,
@@ -57,7 +60,7 @@ export default function SearchResult({
       </div>
       {failed && (
         <p className="mt-2 text-sm text-red-400" role="alert">
-          Der Bahnhof konnte nicht gespeichert werden. Versuche es noch einmal.
+          {SAVE_FAILED_MESSAGE}
         </p>
       )}
     </div>

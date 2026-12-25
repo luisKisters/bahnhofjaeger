@@ -52,6 +52,9 @@ interface NominatimResponse {
   boundingbox: string[];
 }
 
+/** The middle of Germany. */
+const defaultCenter: [number, number] = [10.4515, 51.1657];
+
 export default function StationMap() {
   const { stations, collectedIds: collectedStationIds, addStation } = useCollection();
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -61,7 +64,6 @@ export default function StationMap() {
     () => stations.filter((station) => station.latitude && station.longitude),
     [stations]
   );
-  const [mapInitialized, setMapInitialized] = useState(false);
   const markersRef = useRef<maptilersdk.Marker[]>([]);
   const [showUncollected, setShowUncollected] = useState(true);
   const [addingToCollection, setAddingToCollection] = useState<string | null>(
@@ -102,8 +104,6 @@ export default function StationMap() {
     },
     [collectedStationIds]
   );
-
-  const defaultCenter: [number, number] = [10.4515, 51.1657];
 
   const getMarkerScale = (priceClass: number, isCollected: boolean): number => {
     const invertedScale = 8 - priceClass;
@@ -236,49 +236,37 @@ export default function StationMap() {
     }
   };
 
+  // The map container is only on the page while the device is online.
   useEffect(() => {
-    if (mapInitialized || !isOnline) return;
-
-    const initializeMap = () => {
-      if (!mapContainer.current) return false;
-      try {
-        map.current = new maptilersdk.Map({
-          container: mapContainer.current,
-          style: maptilersdk.MapStyle.BASIC.DARK,
-          center: defaultCenter,
-          zoom: 5,
-          maxZoom: 18,
-          minZoom: 3,
-          attributionControl: false,
-          navigationControl: false,
-          geolocateControl: false,
-        });
-        map.current.on("load", () => setMapLoaded(true));
-        map.current.on("error", (e) => {
-          console.error("Map error:", e);
-          setLoadError("Fehler beim Laden der Karte");
-        });
-        setMapInitialized(true);
-        return true;
-      } catch (error) {
-        console.error("Error initializing map:", error);
-        setLoadError("Fehler beim Initialisieren der Karte");
-        return false;
-      }
-    };
-    if (!initializeMap()) {
-      const timeoutId = setTimeout(() => {
-        if (!mapInitialized && mapContainer.current) initializeMap();
-      }, 500);
-      return () => clearTimeout(timeoutId);
-    }
-    return () => {
-      if (map.current) {
-        map.current.remove();
+    if (!isOnline || !mapContainer.current) return;
+    try {
+      const newMap = new maptilersdk.Map({
+        container: mapContainer.current,
+        style: maptilersdk.MapStyle.BASIC.DARK,
+        center: defaultCenter,
+        zoom: 5,
+        maxZoom: 18,
+        minZoom: 3,
+        attributionControl: false,
+        navigationControl: false,
+        geolocateControl: false,
+      });
+      newMap.on("load", () => setMapLoaded(true));
+      newMap.on("error", (e) => {
+        console.error("Map error:", e);
+        setLoadError("Fehler beim Laden der Karte");
+      });
+      map.current = newMap;
+      return () => {
+        newMap.remove();
         map.current = null;
-      }
-    };
-  }, [mapInitialized, isOnline]);
+        setMapLoaded(false);
+      };
+    } catch (error) {
+      console.error("Error initializing map:", error);
+      setLoadError("Fehler beim Initialisieren der Karte");
+    }
+  }, [isOnline]);
 
   const cleanupMarkers = () => {
     if (markersRef.current.length > 0) {

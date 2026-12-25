@@ -67,7 +67,7 @@ export default function SearchInput() {
               type="button"
               className="absolute inset-y-0 right-0 flex items-center justify-center w-12"
               onClick={handleClear}
-              aria-label="Suche löschen"
+              aria-label="Suche zurücksetzen"
             >
               <X className="w-4 h-4 text-secondary hover:text-white" />
             </button>
@@ -99,7 +99,7 @@ export default function SearchInput() {
       {isOpen && !isLoading && results.length === 0 && (
         <p className="px-6 pt-12 text-center text-secondary" role="status">
           {state
-            ? `Kein Bahnhof in ${state} gefunden. Versuche es mit allen Bundesländern.`
+            ? `Kein Bahnhof im Bundesland ${state} gefunden. Wähle „Alle Bundesländer“.`
             : "Kein Bahnhof gefunden. Prüfe die Schreibweise."}
         </p>
       )}

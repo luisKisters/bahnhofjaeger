@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useEffect, useState } from "react";
+import { SAVE_FAILED_MESSAGE } from "@/app/components/SearchResult";
 import { Station } from "@/app/lib/db";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -65,9 +66,11 @@ export function BottomSheet({
   const [showDetailedInfo, setShowDetailedInfo] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [startY, setStartY] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setShowDetailedInfo(false);
+    setFailed(false);
   }, [station, isOpen]);
 
   const toggleDetailView = () => {
@@ -411,7 +414,8 @@ export function BottomSheet({
                       !isCollected(station.id) &&
                       isAddingToCollection !== station.id
                     ) {
-                      await onAddToClientCollection(station);
+                      setFailed(false);
+                      setFailed(!(await onAddToClientCollection(station)));
                     }
                   }}
                   disabled={
@@ -441,6 +445,11 @@ export function BottomSheet({
                   Info
                 </Button>
               </div>
+              {failed && (
+                <p className="text-sm text-center text-red-400" role="alert">
+                  {SAVE_FAILED_MESSAGE}
+                </p>
+              )}
               <div className="py-2 text-center text-white">
                 <p className="text-sm text-muted-foreground">
                   {station.city || station.state || ""}
