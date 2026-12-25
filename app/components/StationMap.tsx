@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useRef, useEffect, useState, useCallback } from "react";
+import React, { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import * as maptilersdk from "@maptiler/sdk";
 import "@maptiler/sdk/dist/maptiler-sdk.css";
-import { CollectionEntry, Station } from "@/app/lib/db";
-import { getAllStations } from "@/app/lib/stations";
+import { Station } from "@/app/lib/db";
 import { Button } from "@/app/components/ui/button";
-import { Settings, Loader2, WifiOff } from "lucide-react";
+import { Settings, WifiOff } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +14,7 @@ import {
   DialogTrigger,
 } from "@/app/components/ui/dialog";
 import { Switch } from "@/app/components/ui/switch";
-import { addStationToCollection as addStationToClientDb } from "@/app/lib/collection";
+import { useCollection } from "@/app/lib/CollectionContext";
 import { BottomSheet } from "@/app/components/ui/BottomSheet";
 
 // Initialize MapTiler with your API key
@@ -53,20 +52,15 @@ interface NominatimResponse {
   boundingbox: string[];
 }
 
-interface StationMapProps {
-  entries: CollectionEntry[];
-  onCollectionUpdated?: () => void;
-}
-
-export default function StationMap({
-  entries,
-  onCollectionUpdated,
-}: StationMapProps) {
+export default function StationMap() {
+  const { stations, collectedIds: collectedStationIds, addStation } = useCollection();
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maptilersdk.Map | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
-  const [allStationsData, setAllStationsData] = useState<Station[]>([]);
-  const [loading, setLoading] = useState(true);
+  const allStationsData = useMemo(
+    () => stations.filter((station) => station.latitude && station.longitude),
+    [stations]
+  );
   const [mapInitialized, setMapInitialized] = useState(false);
   const markersRef = useRef<maptilersdk.Marker[]>([]);
   const [showUncollected, setShowUncollected] = useState(true);
@@ -81,11 +75,6 @@ export default function StationMap({
   const [locationLoading, setLocationLoading] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  // State to hold the set of collected station IDs to trigger re-renders
-  const [collectedStationIds, setCollectedStationIds] = useState(
-    new Set(entries.map((entry) => entry.stationId))
-  );
 
   // Check online status
   useEffect(() => {
@@ -107,20 +96,11 @@ export default function StationMap({
     };
   }, []);
 
-  useEffect(() => {
-    // When the entries prop changes (from useCollection), update our local state Set
-    setCollectedStationIds(new Set(entries.map((entry) => entry.stationId)));
-  }, [entries]);
-
   const isStationCollected = useCallback(
     (stationId: string): boolean => {
       return collectedStationIds.has(stationId);
     },
     [collectedStationIds]
-  );
-
-  const validCollectionEntries = entries.filter(
-    (entry) => entry.station.latitude && entry.station.longitude
   );
 
   const defaultCenter: [number, number] = [10.4515, 51.1657];
@@ -186,57 +166,41 @@ export default function StationMap({
     setAddingToCollection(stationToCollect.id);
 
     try {
-      // 2. Attempt to add to client-side IndexedDB
-      const success = await addStationToClientDb(stationToCollect);
+      // 2. Save it. This also updates the markers and the statistics.
+      await addStation(stationToCollect);
 
-      if (success) {
-        console.log("Successfully added to client DB");
-
-        // 3. Notify parent to refresh the main collection data (`entries` prop)
-        // This is the primary mechanism for updating the UI to "collected"
-        if (onCollectionUpdated) {
-          onCollectionUpdated();
-        }
-
-        // 4. (Optional) Notify the server (fire-and-forget)
-        fetch("/api/collection/add", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stationId: stationToCollect.id }),
-        })
-          .then(async (apiResponse) => {
-            if (!apiResponse.ok) {
-              const errorData = await apiResponse.json();
-              console.warn(
-                "API call to acknowledge station addition failed:",
-                errorData.error || apiResponse.statusText
-              );
-            } else {
-              console.log(
-                "API call to acknowledge station addition successful."
-              );
-            }
-          })
-          .catch((apiError) => {
+      // 3. (Optional) Notify the server (fire-and-forget)
+      fetch("/api/collection/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stationId: stationToCollect.id }),
+      })
+        .then(async (apiResponse) => {
+          if (!apiResponse.ok) {
+            const errorData = await apiResponse.json();
             console.warn(
               "API call to acknowledge station addition failed:",
-              apiError
+              errorData.error || apiResponse.statusText
             );
-          });
+          } else {
+            console.log(
+              "API call to acknowledge station addition successful."
+            );
+          }
+        })
+        .catch((apiError) => {
+          console.warn(
+            "API call to acknowledge station addition failed:",
+            apiError
+          );
+        });
 
-        return true;
-      } else {
-        console.log("Station already in client DB or failed to add.");
-        // If addStationToClientDb returns false (e.g. already exists),
-        // onCollectionUpdated() might not have been called or won't change entries.
-        // The UI should already reflect it as collected if it was already in DB.
-        return false;
-      }
+      return true;
     } catch (error) {
       console.error("Error adding station to client collection:", error);
       return false;
     } finally {
-      // 5. Clear loading state for this specific station
+      // 4. Clear loading state for this specific station
       setAddingToCollection(null);
     }
   };
@@ -271,25 +235,6 @@ export default function StationMap({
       fetchLocationDetails(station.latitude, station.longitude);
     }
   };
-
-  useEffect(() => {
-    async function loadStationsForMap() {
-      try {
-        setLoading(true);
-        const stations = await getAllStations();
-        const validStations = stations.filter(
-          (station) => station.latitude && station.longitude
-        );
-        setAllStationsData(validStations);
-      } catch (error) {
-        console.error("Error loading stations for map:", error);
-        setLoadError("Fehler beim Laden der Stationsdaten");
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadStationsForMap();
-  }, []);
 
   useEffect(() => {
     if (mapInitialized || !isOnline) return;
@@ -343,7 +288,7 @@ export default function StationMap({
   };
 
   useEffect(() => {
-    if (!map.current || !mapLoaded || loading || allStationsData.length === 0) {
+    if (!map.current || !mapLoaded || allStationsData.length === 0) {
       return;
     }
     const mapInstance = map.current;
@@ -416,7 +361,6 @@ export default function StationMap({
   }, [
     allStationsData,
     mapLoaded,
-    loading,
     collectedStationIds,
     showUncollected,
     createCustomMarker,
@@ -458,19 +402,7 @@ export default function StationMap({
     );
   }
 
-  if (loading && allStationsData.length === 0) {
-    return (
-      <div className="bg-background text-white flex flex-col items-center justify-center h-full">
-        <Loader2 className="h-12 w-12 text-primary animate-spin mb-4" />
-        <p className="text-lg font-medium">Karte wird geladen...</p>
-        <p className="text-sm text-muted-foreground mt-2">
-          Stationsdaten werden vorbereitet
-        </p>
-      </div>
-    );
-  }
-
-  if (allStationsData.length === 0 && !loading) {
+  if (allStationsData.length === 0) {
     return (
       <div className="bg-background-secondary text-white text-center p-6">
         <div className="rounded-full bg-yellow-900/20 p-4 mx-auto mb-4 inline-block">

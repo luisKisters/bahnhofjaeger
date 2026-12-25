@@ -1,127 +1,136 @@
-import { Station } from "./db";
+import type { Station } from "./db";
 
-// Calculate a simple similarity score between two strings
-// Returns a number between 0 (no match) and 1 (perfect match)
-export function calculateSimilarity(str1: string, str2: string): number {
-  const s1 = str1.toLowerCase();
-  const s2 = str2.toLowerCase();
+/** Words that people add or leave out: "Frankfurt am Main" is "Frankfurt (Main)" in the data. */
+const OPTIONAL_WORDS = new Set(["a", "am", "an", "b", "bei", "d", "der", "im", "in"]);
 
-  // Exact match gets perfect score
-  if (s1 === s2) {
-    return 1.0;
-  }
+/** Different spellings of the same word. */
+const ALIASES: Record<string, string> = {
+  hauptbahnhof: "hbf",
+  bahnhof: "bf",
+  sankt: "st",
+};
 
-  // Starting with the search term gets very high score
-  if (s1.startsWith(s2)) {
-    return 0.9 + 0.1 * (s2.length / s1.length);
-  }
+const MIN_SUBSTRING_LENGTH = 3;
+const MIN_TYPO_LENGTH = 4;
+const LONG_WORD_LENGTH = 8;
 
-  // If search term is in the station name (but not at start)
-  if (s1.includes(s2)) {
-    // The closer to the beginning, the higher the score
-    const position = s1.indexOf(s2);
-    const positionPenalty = position / s1.length;
-    return 0.8 - 0.3 * positionPenalty;
-  }
+/** One word in all its spellings: "Köln" is ["koeln", "koln"]. */
+type Word = string[];
 
-  // If station name is in the search term
-  if (s2.includes(s1)) {
-    return 0.7 * (s1.length / s2.length);
-  }
-
-  // Otherwise calculate a more complex similarity
-  let matches = 0;
-
-  // Check for character matches
-  const minLength = Math.min(s1.length, s2.length);
-  for (let i = 0; i < minLength; i++) {
-    if (s1[i] === s2[i]) {
-      matches++;
-    }
-  }
-
-  // Calculate word overlap for multi-word strings
-  const words1 = s1.split(/\s+/);
-  const words2 = s2.split(/\s+/);
-  const wordSet1 = new Set(words1);
-  const wordSet2 = new Set(words2);
-
-  let wordMatches = 0;
-  for (const word of wordSet1) {
-    if (wordSet2.has(word)) {
-      wordMatches++;
-    }
-  }
-
-  // Combine character and word matching
-  const charScore = matches / Math.max(s1.length, s2.length);
-  const wordScore = wordMatches / Math.max(wordSet1.size, wordSet2.size);
-
-  // Weight word matches more heavily
-  return 0.1 + charScore * 0.3 + wordScore * 0.5;
+function toWords(text: string): Word[] {
+  return text
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .split(/[^\p{Letter}\p{Number}\p{Mark}]+/u)
+    .filter(Boolean)
+    .map((word) => {
+      const composed = word.normalize("NFC");
+      const german = composed.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue");
+      const spellings = [german, composed].map((spelling) => {
+        const plain = spelling.normalize("NFD").replace(/\p{Mark}/gu, "");
+        return ALIASES[plain] ?? plain;
+      });
+      // "Weinstraße" is "Weinstr" in the data.
+      const abbreviated = spellings.map((spelling) => spelling.replace(/strasse$/, "str"));
+      return [...new Set([...spellings, ...abbreviated])];
+    });
 }
 
-// Search stations with fuzzy matching and return results sorted by relevance
-export interface StationWithScore {
-  station: Station;
-  score: number;
-  matchScore: number;
+/**
+ * Edits between `a` and every beginning of `b`; the last entry is the whole word.
+ * Swapped neighbours ("Müncehn") count as one edit.
+ */
+function editDistances(a: string, b: string): number[] {
+  let beforePrevious: number[] = [];
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        current[j] = Math.min(current[j], beforePrevious[j - 2] + 1);
+      }
+    }
+    beforePrevious = previous;
+    previous = current;
+  }
+  return previous;
 }
 
-export function fuzzySearchStations(
+function compareTypo(query: string, name: string): number {
+  const allowed = query.length < LONG_WORD_LENGTH ? 1 : 2;
+  if (query.length < MIN_TYPO_LENGTH || name.length < query.length - allowed) return 0;
+  // The user may still be typing, so the beginning of a longer name counts as well.
+  const beginning = name.slice(0, query.length + allowed);
+  const distances = editDistances(query, beginning);
+  if (beginning === name && distances[name.length] <= allowed) return 0.4;
+  return Math.min(...distances) <= allowed ? 0.2 : 0;
+}
+
+function compareSpelling(query: string, name: string, allowTypos: boolean): number {
+  if (query === name) return 1;
+  if (name.startsWith(query)) return 0.8;
+  if (query.length >= MIN_SUBSTRING_LENGTH && name.includes(query)) return 0.5;
+  return allowTypos ? compareTypo(query, name) : 0;
+}
+
+function compareWords(query: Word, name: Word, allowTypos: boolean): number {
+  return Math.max(
+    ...query.flatMap((q) => name.map((n) => compareSpelling(q, n, allowTypos)))
+  );
+}
+
+/** 0 if a required word of the query is missing in the name, otherwise higher is better. */
+function scoreName(query: Word[], name: Word[], allowTypos: boolean): number {
+  const isOptional = (word: Word) => OPTIONAL_WORDS.has(word[0]);
+  const allOptional = query.every(isOptional);
+  let total = 0;
+  for (const word of query) {
+    const best = Math.max(0, ...name.map((n) => compareWords(word, n, allowTypos)));
+    if (best === 0 && (allOptional || !isOptional(word))) return 0;
+    total += best;
+  }
+  const startsAlike = name.length > 0 && compareWords(query[0], name[0], allowTypos) > 0;
+  return total / query.length + (startsAlike ? 0.3 : 0);
+}
+
+const wordCache = new WeakMap<Station, Word[]>();
+
+function stationWords(station: Station): Word[] {
+  let words = wordCache.get(station);
+  if (!words) {
+    words = toWords(station.name);
+    wordCache.set(station, words);
+  }
+  return words;
+}
+
+/** Stations whose name contains every word of the query, best match first. */
+export function searchStations(
   stations: Station[],
   query: string,
-  limit = 10
-): StationWithScore[] {
-  if (!query.trim()) {
-    return [];
-  }
+  limit = 20
+): Station[] {
+  const queryWords = toWords(query);
+  if (queryWords.length === 0) return [];
 
-  const normalizedQuery = query.toLowerCase().trim();
+  const search = (allowTypos: boolean) =>
+    stations
+      .map((station) => {
+        const words = stationWords(station);
+        const match = scoreName(queryWords, words, allowTypos);
+        // Among similar matches, important stations and short names come first.
+        const rank = match + station.pointValue / 500 - words.length / 100;
+        return { station, match, rank };
+      })
+      .filter(({ match }) => match > 0)
+      .sort(
+        (a, b) => b.rank - a.rank || a.station.name.localeCompare(b.station.name, "de")
+      )
+      .slice(0, limit)
+      .map(({ station }) => station);
 
-  // Map stations to [station, score] pairs
-  const scored = stations.map((station) => {
-    // Base score from text matching
-    const matchScore = calculateSimilarity(station.name, normalizedQuery);
-
-    // Normalize point value to 0-1 range (assuming max point value of 70)
-    // Higher priceClass stations get priority when match scores are similar
-    const pointScore = station.pointValue / 70;
-
-    // Boost for main stations (Hauptbahnhof/Hbf)
-    let mainStationBoost = 0;
-    const lowerName = station.name.toLowerCase();
-
-    // Comprehensive check for main stations with proper word boundaries
-    if (
-      lowerName.includes("hauptbahnhof") ||
-      lowerName.includes(" hbf") ||
-      lowerName.endsWith(" hbf") ||
-      lowerName.includes("hbf ") ||
-      lowerName === "hbf"
-    ) {
-      // Give a significant boost to main stations
-      mainStationBoost = 0.15;
-    }
-
-    // Combined score: 70% match quality, 15% point value, 15% main station boost
-    const combinedScore =
-      matchScore * 0.7 + pointScore * 0.15 + mainStationBoost;
-
-    return {
-      station,
-      score: combinedScore,
-      matchScore, // Keep original match score for reference
-    };
-  });
-
-  // Filter to include only stations with a minimum similarity
-  const MIN_SIMILARITY = 0.3;
-  const filtered = scored.filter((item) => item.matchScore >= MIN_SIMILARITY);
-
-  // Sort by combined score (descending)
-  const sorted = filtered.sort((a, b) => b.score - a.score);
-
-  // Return the top N results with scores
-  return sorted.slice(0, limit);
+  const exact = search(false);
+  return exact.length > 0 ? exact : search(true);
 }

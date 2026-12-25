@@ -20,9 +20,6 @@ function calculatePoints(
 // Parse CSV row to Station object from enriched data
 function parseStationRow(row: any): Station | null {
   try {
-    // Log each row for debugging
-    console.log("Parsing row:", row);
-
     // Map to the enriched CSV column schema
     const uuid = row.UUID;
     const stationNumber = row.Station_Number;
@@ -163,6 +160,7 @@ export async function importStationsFromCSV(csvData: string): Promise<number> {
 
 // Store stations in IndexedDB
 async function storeStations(stations: Station[]): Promise<void> {
+  cachedStations = null;
   console.log(`Storing ${stations.length} stations in IndexedDB`);
 
   try {
@@ -224,63 +222,15 @@ export async function fetchAndProcessStations(): Promise<number> {
   }
 }
 
-// Get all stations from IndexedDB
+let cachedStations: Station[] | null = null;
+
+/** All stations. They only change on import, so they are read from IndexedDB once. */
 export async function getAllStations(): Promise<Station[]> {
-  try {
-    console.log("Getting all stations from IndexedDB");
+  if (!cachedStations) {
     const db = await getDB();
-    const allStations = await db.getAll("stations");
-    console.log(`Retrieved ${allStations.length} stations from IndexedDB`);
-
-    if (allStations.length === 0) {
-      console.log("No stations found in database!");
-    } else {
-      console.log("Sample station from database:", allStations[0]);
-    }
-
-    return allStations;
-  } catch (error) {
-    console.error("Error retrieving stations:", error);
-    throw error;
+    const stations = await db.getAll("stations");
+    if (stations.length === 0) return stations;
+    cachedStations = stations;
   }
-}
-
-// Search stations by name (for fuzzy matching)
-export async function searchStationsByName(query: string): Promise<Station[]> {
-  console.log(`Searching for "${query}"`);
-
-  if (!query.trim()) {
-    console.log("Empty query, returning empty results");
-    return [];
-  }
-
-  try {
-    const db = await getDB();
-    const tx = db.transaction("stations", "readonly");
-    const index = tx.store.index("by-name");
-
-    // Get all stations and filter client-side for fuzzy matching
-    const allStations = await index.getAll();
-
-    console.log(
-      `Found ${allStations.length} total stations in database for search`
-    );
-
-    // Simple case-insensitive partial matching
-    const normalizedQuery = query.toLowerCase().trim();
-    const results = allStations.filter((station) =>
-      station.name.toLowerCase().includes(normalizedQuery)
-    );
-
-    console.log(`Search query "${query}" returned ${results.length} results`);
-    if (results.length > 0) {
-      console.log("First result:", results[0]);
-    }
-
-    await tx.done;
-    return results;
-  } catch (error) {
-    console.error("Error during search:", error);
-    throw error;
-  }
+  return cachedStations;
 }

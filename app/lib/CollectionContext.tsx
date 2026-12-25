@@ -4,23 +4,24 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
 } from "react";
 import { Station, CollectionEntry, CollectionStats } from "./db";
-import {
-  getCollectionStats,
-  getSortedCollection,
-  addStationToCollection,
-  removeStationFromCollection,
-} from "./collection";
+import { addStationToCollection, getSortedCollection } from "./collection";
+import { calculateStats } from "./stats";
+import { useInitialization } from "./useInitialization";
 
 interface CollectionContextValue {
+  /** True until the stations and the collection have been read for the first time. */
   isLoading: boolean;
-  entries: CollectionEntry[];
-  stats: CollectionStats;
   error: Error | null;
-  addStation: (station: Station) => Promise<boolean>;
-  removeStation: (stationId: string) => Promise<boolean>;
-  refreshCollection: () => Promise<void>;
+  resetDatabase: () => Promise<void>;
+  stations: Station[];
+  entries: CollectionEntry[];
+  collectedIds: Set<string>;
+  stats: CollectionStats;
+  /** Rejects if the station could not be saved. */
+  addStation: (station: Station) => Promise<void>;
 }
 
 const CollectionContext = createContext<CollectionContextValue | undefined>(
@@ -32,99 +33,54 @@ export const CollectionProvider = ({
 }: {
   children: React.ReactNode;
 }) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [entries, setEntries] = useState<CollectionEntry[]>([]);
-  const [stats, setStats] = useState<CollectionStats>({
-    key: "collection-stats",
-    totalStations: 0,
-    lastUpdated: 0,
-    firstLaunch: false,
-    priceClassStats: {},
-    stationsThisMonth: 0,
-    mainStationStats: { collected: 0, total: 0 },
-    level: "Eisen I",
-    totalPoints: 0,
-    monthStreak: 0,
-  });
-  const [error, setError] = useState<Error | null>(null);
+  const { stations, error: initError, resetDatabase } = useInitialization();
+  const [entries, setEntries] = useState<CollectionEntry[] | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   const loadCollection = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [entries, stats] = await Promise.all([
-        getSortedCollection(),
-        getCollectionStats(),
-      ]);
-      setEntries(entries);
-      setStats(stats);
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err : new Error("Failed to load collection")
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    setEntries(await getSortedCollection());
   }, []);
+
+  useEffect(() => {
+    loadCollection().catch((err) =>
+      setLoadError(
+        err instanceof Error ? err : new Error("Failed to load collection")
+      )
+    );
+  }, [loadCollection]);
 
   const addStation = useCallback(
     async (station: Station) => {
-      try {
-        const success = await addStationToCollection(station);
-        if (success) await loadCollection();
-        return success;
-      } catch (err) {
-        setError(
-          err instanceof Error ? err : new Error("Failed to add station")
-        );
-        return false;
-      }
+      await addStationToCollection(station);
+      await loadCollection();
     },
     [loadCollection]
   );
 
-  const removeStation = useCallback(
-    async (stationId: string) => {
-      try {
-        const success = await removeStationFromCollection(stationId);
-        if (success) await loadCollection();
-        return success;
-      } catch (err) {
-        setError(
-          err instanceof Error ? err : new Error("Failed to remove station")
-        );
-        return false;
-      }
-    },
-    [loadCollection]
+  const value = useMemo(
+    () => ({
+      isLoading: stations === null || entries === null,
+      error: initError ?? loadError,
+      resetDatabase,
+      stations: stations ?? [],
+      entries: entries ?? [],
+      collectedIds: new Set(entries?.map((entry) => entry.stationId)),
+      stats: calculateStats(stations ?? [], entries ?? []),
+      addStation,
+    }),
+    [stations, entries, initError, loadError, resetDatabase, addStation]
   );
-
-  useEffect(() => {
-    loadCollection();
-  }, [loadCollection]);
 
   return (
-    <CollectionContext.Provider
-      value={{
-        isLoading,
-        entries,
-        stats,
-        error,
-        addStation,
-        removeStation,
-        refreshCollection: loadCollection,
-      }}
-    >
+    <CollectionContext.Provider value={value}>
       {children}
     </CollectionContext.Provider>
   );
 };
 
-export function useCollectionContext() {
+export function useCollection() {
   const ctx = useContext(CollectionContext);
   if (!ctx)
-    throw new Error(
-      "useCollectionContext must be used within a CollectionProvider"
-    );
+    throw new Error("useCollection must be used within a CollectionProvider");
   return ctx;
 }
