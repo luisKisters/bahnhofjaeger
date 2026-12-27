@@ -1,18 +1,17 @@
 import React from "react";
-import Link from "next/link";
 
 export default function PrivacyPage() {
   return (
     <div className="max-w-md mx-auto p-4 text-white">
       <h1 className="text-2xl font-bold mb-4">Datenschutzerklärung</h1>
       <p className="mb-2 text-sm text-gray-500">
-        Letzte Aktualisierung: 1. Mai 2025
+        Letzte Aktualisierung: 27. Dezember 2026
       </p>
       <h2 className="text-lg font-semibold mt-4 mb-2">1. Überblick</h2>
       <p>
         Bahnhofjaeger ist eine mobile Progressive Web App (PWA) zum Sammeln von
         Bahnhöfen. Deine Privatsphäre ist uns wichtig. Die App funktioniert
-        komplett offline und speichert alle Daten ausschließlich lokal auf
+        offline und speichert alle Daten ausschließlich lokal auf
         deinem Gerät.
       </p>
       <h2 className="text-lg font-semibold mt-4 mb-2">
@@ -46,12 +45,27 @@ export default function PrivacyPage() {
         </a>
         .
       </p>
+      <p className="mt-2">
+        Öffnest du auf der Karte die Infos zu einem Bahnhof, wird seine Adresse
+        bei OpenStreetMap (Nominatim) abgefragt. Dabei werden deine IP-Adresse
+        und die Koordinaten des Bahnhofs übermittelt. Weitere Informationen
+        findest du in der{" "}
+        <a
+          href="https://osmfoundation.org/wiki/Privacy_Policy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline text-blue-600"
+        >
+          Datenschutzerklärung der OpenStreetMap Foundation
+        </a>
+        .
+      </p>
       <h2 className="text-lg font-semibold mt-4 mb-2">
         4. Offline-Funktionalität
       </h2>
       <p>
-        Die App ist vollständig offline nutzbar. Alle Funktionen stehen auch
-        ohne Internetverbindung zur Verfügung.
+        Nach dem ersten Besuch ist die App offline nutzbar. Nur die Karte
+        braucht eine Internetverbindung.
       </p>
       <h2 className="text-lg font-semibold mt-4 mb-2">5. Daten löschen</h2>
       <p>
@@ -69,11 +83,6 @@ export default function PrivacyPage() {
         Bei Fragen zum Datenschutz kontaktiere uns über die Projektseite oder
         den App Store Eintrag.
       </p>
-      <div className="text-xs text-gray-400 text-center mt-2">
-        <Link href="/privacy" className="underline hover:text-blue-600">
-          Privacy Policy
-        </Link>
-      </div>
     </div>
   );
 }

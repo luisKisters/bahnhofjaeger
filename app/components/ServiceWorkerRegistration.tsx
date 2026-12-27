@@ -77,12 +77,12 @@ export function ServiceWorkerRegistration() {
 
   return updateAvailable ? (
     <div className="fixed bottom-0 left-0 right-0 bg-blue-600 text-white p-2 text-center z-50">
-      <p>New version available</p>
+      <p>Neue Version verfügbar</p>
       <button
         onClick={updateServiceWorker}
         className="bg-white text-blue-600 px-4 py-1 rounded mt-1"
       >
-        Update
+        Aktualisieren
       </button>
     </div>
   ) : null;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useEffect, useState } from "react";
+import { SAVE_FAILED_MESSAGE } from "@/app/components/SearchResult";
 import { Station } from "@/app/lib/db";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -45,6 +46,7 @@ interface BottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onAddToClientCollection: (station: Station) => Promise<boolean>;
+  onShowDetails: (station: Station) => void;
   isCollected: (stationId: string) => boolean;
   isAddingToCollection: string | null;
   locationDetails: NominatimResponse | null;
@@ -56,6 +58,7 @@ export function BottomSheet({
   isOpen,
   onClose,
   onAddToClientCollection,
+  onShowDetails,
   isCollected,
   isAddingToCollection,
   locationDetails,
@@ -65,12 +68,16 @@ export function BottomSheet({
   const [showDetailedInfo, setShowDetailedInfo] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [startY, setStartY] = useState(0);
+  // The id, because another station can be open when a slow save fails.
+  const [failedStationId, setFailedStationId] = useState<string | null>(null);
 
   useEffect(() => {
     setShowDetailedInfo(false);
+    setFailedStationId(null);
   }, [station, isOpen]);
 
   const toggleDetailView = () => {
+    if (station && !showDetailedInfo) onShowDetails(station);
     setShowDetailedInfo(!showDetailedInfo);
   };
 
@@ -195,7 +202,7 @@ export function BottomSheet({
         ) : (
           <X className="h-5 w-5" />
         )}
-        <span className="sr-only">{showDetailedInfo ? "Back" : "Close"}</span>
+        <span className="sr-only">{showDetailedInfo ? "Zurück" : "Schließen"}</span>
       </Button>
       {station ? (
         <div className={`pt-2 ${showDetailedInfo ? "pb-28" : ""}`}>
@@ -411,7 +418,10 @@ export function BottomSheet({
                       !isCollected(station.id) &&
                       isAddingToCollection !== station.id
                     ) {
-                      await onAddToClientCollection(station);
+                      setFailedStationId(null);
+                      if (!(await onAddToClientCollection(station))) {
+                        setFailedStationId(station.id);
+                      }
                     }
                   }}
                   disabled={
@@ -441,6 +451,11 @@ export function BottomSheet({
                   Info
                 </Button>
               </div>
+              {failedStationId === station.id && (
+                <p className="text-sm text-center text-red-400" role="alert">
+                  {SAVE_FAILED_MESSAGE}
+                </p>
+              )}
               <div className="py-2 text-center text-white">
                 <p className="text-sm text-muted-foreground">
                   {station.city || station.state || ""}

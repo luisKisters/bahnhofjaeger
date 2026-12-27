@@ -1,3 +1,5 @@
+<p align="center"><img src="public/icons/icon.svg" width="96" height="96" alt="Bahnhofjäger icon"></p>
+
 # Bahnhofjäger
 
 Sammle Bahnhöfe der Deutschen Bahn und erhalte Punkte. Eine offline-fähige PWA fürs Handy.
@@ -25,6 +27,8 @@ pnpm dev
 ```
 
 Dann [http://localhost:3000](http://localhost:3000) öffnen.
+
+`pnpm test` braucht Node 22.18 oder neuer, weil Node die TypeScript-Tests direkt ausführt.
 
 ## Datenquellen
 

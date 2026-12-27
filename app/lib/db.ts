@@ -20,7 +20,7 @@ interface BahnhofjaegerDB extends DBSchema {
   };
   stats: {
     key: "collection-stats";
-    value: CollectionStats;
+    value: { key: "collection-stats"; firstLaunch: boolean };
   };
 }
 
@@ -58,13 +58,11 @@ export interface CollectionEntry {
   station: Station; // Include the full station data for easier access
 }
 
-// Collection stats
+// Collection stats, calculated from the collection (see stats.ts)
 export interface CollectionStats {
-  key: string;
   totalPoints: number;
   totalStations: number;
   lastUpdated: number;
-  firstLaunch: boolean;
   priceClassStats: { [key: number]: { collected: number; total: number } };
   stationsThisMonth: number;
   monthStreak: number;
@@ -119,64 +117,15 @@ export function getDB(): Promise<IDBPDatabase<BahnhofjaegerDB>> {
   return dbPromise;
 }
 
-// Initialize stats if they don't exist
-export async function initializeStats(): Promise<CollectionStats> {
-  const db = await getDB();
-  const tx = db.transaction("stats", "readwrite");
-  const store = tx.objectStore("stats");
-
-  let stats = await store.get("collection-stats");
-
-  if (!stats) {
-    stats = {
-      key: "collection-stats",
-      totalPoints: 0,
-      totalStations: 0,
-      lastUpdated: Date.now(),
-      firstLaunch: true,
-      priceClassStats: {},
-      stationsThisMonth: 0,
-      mainStationStats: { collected: 0, total: 0 },
-      level: "Eisen I",
-      monthStreak: 0,
-    };
-    await store.put(stats);
-  } else if (
-    !stats.priceClassStats ||
-    !stats.mainStationStats ||
-    !("stationsThisMonth" in stats)
-  ) {
-    // Add new fields to existing stats object if they don't exist
-    stats.priceClassStats = stats.priceClassStats || {};
-    stats.stationsThisMonth = stats.stationsThisMonth || 0;
-    stats.mainStationStats = stats.mainStationStats || {
-      collected: 0,
-      total: 0,
-    };
-    await store.put(stats);
-  }
-
-  await tx.done;
-  return stats;
-}
-
 // Check if it's the first launch
 export async function isFirstLaunch(): Promise<boolean> {
-  const stats = await initializeStats();
-  return stats.firstLaunch;
+  const db = await getDB();
+  const stats = await db.get("stats", "collection-stats");
+  return stats?.firstLaunch ?? true;
 }
 
 // Mark first launch as complete
 export async function completeFirstLaunch(): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction("stats", "readwrite");
-  const store = tx.objectStore("stats");
-
-  const stats = await store.get("collection-stats");
-  if (stats) {
-    stats.firstLaunch = false;
-    await store.put(stats);
-  }
-
-  await tx.done;
+  await db.put("stats", { key: "collection-stats", firstLaunch: false });
 }
