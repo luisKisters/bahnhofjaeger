@@ -1,56 +1,47 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { Search, X } from "lucide-react";
-import { useStationSearch } from "../lib/useStationSearch";
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
+import { searchStations } from "../lib/fuzzySearch";
+import { useCollection } from "../lib/CollectionContext";
 import SearchResult from "./SearchResult";
 
-interface SearchInputProps {
-  search: boolean;
-}
-
-export default function SearchInput({}: SearchInputProps) {
+export default function SearchInput() {
   const [query, setQuery] = useState("");
+  const [state, setState] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const [isFocused, setIsFocused] = useState(false);
-  const [onSearch, setOnSearch] = useState("");
+  const { isLoading, error, stations, collectedIds } = useCollection();
 
-  const {
-    isLoading,
-    results,
-    collectionStatus,
-    error,
-    refreshCollectionStatus,
-  } = useStationSearch(query);
+  // Typing stays smooth on slow phones, the results follow.
+  const deferredQuery = useDeferredValue(query);
+  const states = useMemo(
+    () => [...new Set(stations.map((station) => station.state))].sort((a, b) => a.localeCompare(b, "de")),
+    [stations]
+  );
+  const results = useMemo(
+    () => searchStations(stations, deferredQuery, { state }),
+    [stations, state, deferredQuery]
+  );
 
   // Focus input on mount
   useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
+    inputRef.current?.focus();
   }, []);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setQuery(value);
-    setOnSearch("");
-  };
 
   const handleClear = () => {
     setQuery("");
-    setOnSearch("");
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
+    setState("");
+    inputRef.current?.focus();
   };
+
+  // The error screen with its retry button must stay visible.
+  const isOpen = query.trim() !== "" && !error;
 
   return (
     <div
-      className={`absolute top-0 left-0 w-full z-30 gap-y-2 ${
-        query ? "bg-background  h-full" : ""
-      } ${
-        isLoading || query ? "justify-center bg-background items-center" : ""
-      } `}
+      className={`absolute top-0 left-0 w-full z-30 ${
+        isOpen ? "bg-background h-full overflow-y-auto pb-24" : ""
+      }`}
     >
       <div className="p-3">
         <div className="relative flex items-center">
@@ -62,47 +53,63 @@ export default function SearchInput({}: SearchInputProps) {
             />
           </div>
 
-          {/* <Input */}
           <input
             ref={inputRef}
             type="text"
-            className="block w-full p-3 pl-10 pr-10 text-lg bg-background-secondary outline-none shadow-sm rounded-lg"
+            className="block w-full p-3 pl-10 pr-12 text-lg bg-background-secondary outline-none shadow-sm rounded-lg"
             placeholder="Bahnhof eingeben..."
+            aria-label="Bahnhof suchen"
             value={query}
-            onBlur={() => setIsFocused(false)}
-            onFocus={() => setIsFocused(true)}
-            onChange={handleChange}
+            onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
-            // autoFocus={false}
           />
           {query && (
             <button
               type="button"
-              className="absolute inset-y-0 right-0 flex items-center pr-3"
+              className="absolute inset-y-0 right-0 flex items-center justify-center w-12"
               onClick={handleClear}
+              aria-label="Suche zurücksetzen"
             >
               <X className="w-4 h-4 text-secondary hover:text-white" />
             </button>
           )}
         </div>
+        {isOpen && (
+          <div className="relative mt-3">
+            <select
+              className="block w-full p-3 pr-10 text-base bg-background-secondary outline-none focus-visible:ring-2 focus-visible:ring-white rounded-lg appearance-none"
+              aria-label="Bundesland"
+              value={state}
+              onChange={(e) => setState(e.target.value)}
+            >
+              <option value="">Alle Bundesländer</option>
+              {states.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary pointer-events-none" />
+          </div>
+        )}
       </div>
-      {isLoading && (
-        // 64px = navbar, 76px = searchbar
-        <div className="flex flex-col justify-center items-center text-center h-[calc(100vh-64px-76px)] w-full gap-6">
+      {isOpen && isLoading && (
+        <div className="flex flex-col items-center pt-24 gap-6" role="status">
           <div className="w-20 h-20 border-8 border-white border-t-action rounded-full animate-spin"></div>
-
           <p className="text-2xl font-bold">Lädt...</p>
         </div>
       )}
-      {!isLoading &&
-        query &&
-        results.map((result) => (
+      {isOpen && !isLoading && query === deferredQuery && results.length === 0 && (
+        <p className="px-6 pt-12 text-center text-secondary" role="status">
+          {state
+            ? `Kein Bahnhof im Bundesland ${state} gefunden. Wähle „Alle Bundesländer“.`
+            : "Kein Bahnhof gefunden. Prüfe die Schreibweise."}
+        </p>
+      )}
+      {isOpen &&
+        results.map((station) => (
           <SearchResult
-            station={result.station}
-            key={result.station.id}
-            collectionStatus={collectionStatus[result.station.id]}
-            refreshCollectionStatus={refreshCollectionStatus}
-            // collected={result}
+            key={station.id}
+            station={station}
+            collected={collectedIds.has(station.id)}
           />
         ))}
     </div>

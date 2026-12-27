@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import SearchInput from "@/app/components/SearchInput";
 import { Navigation } from "@/app/components/Navigation";
+import InitializationScreen from "@/app/components/InitializationScreen";
+import { CollectionProvider } from "@/app/lib/CollectionContext";
 import { readOnboarded } from "@/app/lib/onboarding";
 
 // Pages that render without the app chrome (search bar, bottom nav).
@@ -51,9 +53,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="flex flex-col min-h-screen bg-background md:min-h-0 md:h-screen md:w-[430px] md:overflow-y-auto md:[transform:translateZ(0)] md:border-x md:border-white/10"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <SearchInput search={true} />
-        <main className="flex-1 w-full h-full relative">{children}</main>
-        <Navigation />
+        <CollectionProvider>
+          <SearchInput />
+          <main className="flex-1 w-full h-full relative">
+            {isPublic ? (
+              children
+            ) : (
+              <InitializationScreen>{children}</InitializationScreen>
+            )}
+          </main>
+          <Navigation />
+        </CollectionProvider>
       </div>
     </div>
   );
