@@ -68,11 +68,12 @@ export function BottomSheet({
   const [showDetailedInfo, setShowDetailedInfo] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [startY, setStartY] = useState(0);
-  const [failed, setFailed] = useState(false);
+  // The id, because another station can be open when a slow save fails.
+  const [failedStationId, setFailedStationId] = useState<string | null>(null);
 
   useEffect(() => {
     setShowDetailedInfo(false);
-    setFailed(false);
+    setFailedStationId(null);
   }, [station, isOpen]);
 
   const toggleDetailView = () => {
@@ -417,8 +418,10 @@ export function BottomSheet({
                       !isCollected(station.id) &&
                       isAddingToCollection !== station.id
                     ) {
-                      setFailed(false);
-                      setFailed(!(await onAddToClientCollection(station)));
+                      setFailedStationId(null);
+                      if (!(await onAddToClientCollection(station))) {
+                        setFailedStationId(station.id);
+                      }
                     }
                   }}
                   disabled={
@@ -448,7 +451,7 @@ export function BottomSheet({
                   Info
                 </Button>
               </div>
-              {failed && (
+              {failedStationId === station.id && (
                 <p className="text-sm text-center text-red-400" role="alert">
                   {SAVE_FAILED_MESSAGE}
                 </p>

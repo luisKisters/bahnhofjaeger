@@ -45,6 +45,7 @@ export const CollectionProvider = ({
   const loadCollection = useCallback(async () => {
     try {
       setEntries(await getSortedCollection());
+      setLoadError(null);
     } catch (err) {
       console.error("Error loading collection:", err);
       setLoadError(err instanceof Error ? err : new Error("Failed to load collection"));

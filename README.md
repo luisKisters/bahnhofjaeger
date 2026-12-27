@@ -28,6 +28,8 @@ pnpm dev
 
 Dann [http://localhost:3000](http://localhost:3000) öffnen.
 
+`pnpm test` braucht Node 22.18 oder neuer, weil Node die TypeScript-Tests direkt ausführt.
+
 ## Datenquellen
 
 Stationsdaten, Preisklassen und Anreicherungs-Skripte (StaDa API) sind in [`resources.md`](./resources.md) beschrieben.

@@ -95,6 +95,8 @@ test("every station is found with Bahnhof added", () => {
     .map(({ name }) => name)
     .filter((name) => searchStations(stations, `${name} Bahnhof`).length === 0);
   assert.deepEqual(missing, []);
+  // "Wiesbaden Hbf" also has every word of this query
+  assert.equal(names("baden-baden bahnhof")[0], "Baden-Baden");
 });
 
 test("the state filter hides other states and does not guess typos", () => {

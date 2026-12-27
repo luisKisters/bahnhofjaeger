@@ -141,6 +141,14 @@ function rankStations(
     .map(({ station }) => station);
 }
 
+function isFullName(query: Word[], station: Station): boolean {
+  const name = stationWords(station);
+  return (
+    name.length === query.length &&
+    name.every((word, index) => query[index].some((spelling) => word.includes(spelling)))
+  );
+}
+
 /**
  * Stations whose name contains every word of the query, best match first.
  * Typos only count if no station in any state matches without them. Otherwise
@@ -156,12 +164,19 @@ export function searchStations(
     ([word]) => !STATION_WORDS.some((stationWord) => stationWord.startsWith(word))
   );
   const queries = [words, nameWords].filter((candidate) => candidate.length > 0);
+  // "Baden-Baden Bahnhof" also fits "Wiesbaden Hbf", but there is a station with exactly this name.
+  const fullNames =
+    nameWords.length < words.length
+      ? stations.filter((station) => isFullName(nameWords, station))
+      : [];
 
   for (const allowTypos of [false, true]) {
     for (const candidate of queries) {
       const found = rankStations(stations, candidate, allowTypos);
       if (found.length > 0) {
-        return found.filter((station) => !state || station.state === state).slice(0, limit);
+        return [...new Set([...fullNames, ...found])]
+          .filter((station) => !state || station.state === state)
+          .slice(0, limit);
       }
     }
   }
