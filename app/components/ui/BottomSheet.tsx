@@ -46,6 +46,7 @@ interface BottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onAddToClientCollection: (station: Station) => Promise<boolean>;
+  onShowDetails: (station: Station) => void;
   isCollected: (stationId: string) => boolean;
   isAddingToCollection: string | null;
   locationDetails: NominatimResponse | null;
@@ -57,6 +58,7 @@ export function BottomSheet({
   isOpen,
   onClose,
   onAddToClientCollection,
+  onShowDetails,
   isCollected,
   isAddingToCollection,
   locationDetails,
@@ -74,6 +76,7 @@ export function BottomSheet({
   }, [station, isOpen]);
 
   const toggleDetailView = () => {
+    if (station && !showDetailedInfo) onShowDetails(station);
     setShowDetailedInfo(!showDetailedInfo);
   };
 
@@ -198,7 +201,7 @@ export function BottomSheet({
         ) : (
           <X className="h-5 w-5" />
         )}
-        <span className="sr-only">{showDetailedInfo ? "Back" : "Close"}</span>
+        <span className="sr-only">{showDetailedInfo ? "Zurück" : "Schließen"}</span>
       </Button>
       {station ? (
         <div className={`pt-2 ${showDetailedInfo ? "pb-28" : ""}`}>

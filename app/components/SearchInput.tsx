@@ -6,8 +6,13 @@ import { searchStations } from "../lib/fuzzySearch";
 import { useCollection } from "../lib/CollectionContext";
 import SearchResult from "./SearchResult";
 
-export default function SearchInput() {
-  const [query, setQuery] = useState("");
+export default function SearchInput({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
   const [state, setState] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const { isLoading, error, stations, collectedIds } = useCollection();
@@ -29,7 +34,7 @@ export default function SearchInput() {
   }, []);
 
   const handleClear = () => {
-    setQuery("");
+    onQueryChange("");
     setState("");
     inputRef.current?.focus();
   };
@@ -60,7 +65,7 @@ export default function SearchInput() {
             placeholder="Bahnhof eingeben..."
             aria-label="Bahnhof suchen"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => onQueryChange(e.target.value)}
             autoComplete="off"
           />
           {query && (

@@ -21,6 +21,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // null = not yet known (avoids flashing the app before redirecting)
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
+  // The results cover the page, so they close when another page opens.
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [pathname]);
+
   useEffect(() => {
     const done = readOnboarded();
     setOnboarded(done);
@@ -54,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <CollectionProvider>
-          <SearchInput />
+          <SearchInput query={query} onQueryChange={setQuery} />
           <main className="flex-1 w-full h-full relative">
             {isPublic ? (
               children
@@ -62,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <InitializationScreen>{children}</InitializationScreen>
             )}
           </main>
-          <Navigation />
+          <Navigation onNavigate={() => setQuery("")} />
         </CollectionProvider>
       </div>
     </div>

@@ -15,10 +15,10 @@ export default function InitializationScreen({
       <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-background">
         <div className="bg-background-secondary p-6 rounded-lg shadow-lg w-full max-w-md">
           <h2 className="text-2xl font-bold text-red-600 mb-4">
-            Initialization Error
+            Die App konnte nicht starten
           </h2>
           <p className="text-primary mb-6">
-            There was an error initializing the application:
+            Beim Laden der Bahnhöfe ist etwas schiefgegangen:
             <span className="block mt-2 text-sm bg-red-50 p-2 rounded border border-red-200">
               {error.message}
             </span>
@@ -27,14 +27,14 @@ export default function InitializationScreen({
             onClick={() => window.location.reload()}
             className="w-full py-2 bg-action text-white rounded-md hover:bg-action focus:outline-none focus:ring-2 focus:ring-action mb-2"
           >
-            Try Again
+            Noch einmal versuchen
           </button>
           {resetDatabase && (
             <button
               onClick={resetDatabase}
               className="w-full py-2 bg-action text-white rounded-md hover:bg-action/80 focus:outline-none focus:ring-2 focus:ring-action"
             >
-              Reset Database
+              Alles löschen und neu laden
             </button>
           )}
         </div>

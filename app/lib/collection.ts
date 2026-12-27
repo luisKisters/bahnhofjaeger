@@ -11,6 +11,11 @@ export async function addStationToCollection(station: Station): Promise<void> {
   ]);
 }
 
+export async function removeStationFromCollection(stationId: string): Promise<void> {
+  const db = await getDB();
+  await db.delete("collection", stationId);
+}
+
 /** The collection, newest station first. */
 export async function getSortedCollection(): Promise<CollectionEntry[]> {
   const db = await getDB();

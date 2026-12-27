@@ -26,10 +26,10 @@ export default function HomePage() {
       {/* Progress bars for station classes */}
       <StationProgressBars stats={stats} />
 
-      {/* Privacy Policy link */}
+      {/* Privacy link */}
       <div className="text-xs text-gray-400 text-center mt-8">
         <Link href="/privacy" className="underline hover:text-blue-600">
-          Privacy Policy
+          Datenschutz
         </Link>
       </div>
     </div>

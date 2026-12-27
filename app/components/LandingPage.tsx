@@ -79,7 +79,7 @@ export default function LandingPage() {
           <PreviewTile value="1.240" label="Sammelpunkte" />
           <PreviewTile
             value="Bronze II"
-            label="Stations"
+            label="Level"
             valueStyle={{ color: "#ca7345" }}
           />
           <PreviewTile value="4 Monate" label="Streak 🔥" />

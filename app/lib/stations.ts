@@ -172,18 +172,8 @@ async function storeStations(stations: Station[]): Promise<void> {
     await tx.store.clear();
     console.log("Existing stations cleared");
 
-    // Add all stations
-    let count = 0;
-    for (const station of stations) {
-      await tx.store.put(station);
-      count++;
-
-      // Log progress in chunks
-      if (count % 100 === 0) {
-        console.log(`Stored ${count}/${stations.length} stations`);
-      }
-    }
-
+    // Add all stations. Waiting for each one would make the first start slow.
+    for (const station of stations) tx.store.put(station);
     await tx.done;
     console.log(
       `Successfully stored all ${stations.length} stations in IndexedDB`

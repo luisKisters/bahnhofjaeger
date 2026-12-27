@@ -1,7 +1,6 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist, NetworkFirst } from "serwist";
+import { Serwist } from "serwist";
 
 // Safari patch for FetchEvent.respondWith
 const setupSafariPatch = () => {
@@ -62,43 +61,12 @@ declare const self: WorkerGlobalScope;
 // Apply Safari patch
 setupSafariPatch();
 
-// Create custom runtime caching configuration
-const runtimeCaching = [
-  ...defaultCache,
-  {
-    // Match all navigation requests
-    matcher: ({ request, url }: { request: Request; url: URL }) =>
-      request.mode === "navigate",
-    handler: new NetworkFirst({
-      networkTimeoutSeconds: 10, // Timeout if network takes too long
-      cacheName: "pages",
-      plugins: [
-        {
-          // Cache successful responses
-          cacheWillUpdate: async ({ response }) => {
-            if (response && response.status === 200) {
-              return response;
-            }
-            return null;
-          },
-        },
-      ],
-    }),
-    options: {
-      precacheFallback: {
-        // If the network fails, try to serve from the precache
-        fallbackURL: "/",
-      },
-    },
-  },
-];
-
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: runtimeCaching,
+  runtimeCaching: defaultCache,
   // Disable debug logs
   disableDevLogs: process.env.NODE_ENV === "production",
 });

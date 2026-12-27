@@ -16,17 +16,19 @@ export default function SearchResult({
   station: Station;
   collected: boolean;
 }) {
-  const { addStation } = useCollection();
+  const { addStation, removeStation } = useCollection();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function handleAddStation() {
+  async function handleClick() {
+    // Collected by mistake? Tapping the check mark takes the station out again.
+    if (collected && !window.confirm(`${station.name} aus deiner Sammlung entfernen?`)) return;
     setSaving(true);
     setFailed(false);
     try {
-      await addStation(station);
+      await (collected ? removeStation(station.id) : addStation(station));
     } catch (error) {
-      console.error("Error adding station:", error);
+      console.error("Error saving station:", error);
       setFailed(true);
     } finally {
       setSaving(false);
@@ -45,10 +47,10 @@ export default function SearchResult({
         <div className="flex shrink-0 items-center gap-x-3">
           <p className="text-secondary">{station.pointValue} Punkte</p>
           <Button
-            className="shadow-lg"
-            onClick={handleAddStation}
-            disabled={collected || saving}
-            aria-label={collected ? `${station.name} ist gesammelt` : `${station.name} sammeln`}
+            className={collected ? "shadow-lg opacity-50" : "shadow-lg"}
+            onClick={handleClick}
+            disabled={saving}
+            aria-label={collected ? `${station.name} ist gesammelt, entfernen` : `${station.name} sammeln`}
           >
             {collected ? (
               <Check strokeWidth={3} size={30} />

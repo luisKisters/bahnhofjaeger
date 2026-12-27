@@ -40,6 +40,8 @@ test("the streak counts months in a row up to now, across a new year", () => {
   );
   assert.equal(calculateStats(STATIONS, [entry(0, NOW), entry(1, lastYear)], NOW).monthStreak, 1);
   assert.equal(calculateStats(STATIONS, [entry(1, lastYear)], NOW).monthStreak, 0);
+  // nothing yet this month: the streak of the last months still counts
+  assert.equal(calculateStats(STATIONS, [entry(0, new Date(2026, 0, 5)), entry(1, lastYear)], NOW).monthStreak, 2);
 });
 
 test("levels change exactly at their limit", () => {

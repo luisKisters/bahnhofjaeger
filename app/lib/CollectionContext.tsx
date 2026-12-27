@@ -7,7 +7,11 @@ import React, {
   useMemo,
 } from "react";
 import { Station, CollectionEntry } from "./db";
-import { addStationToCollection, getSortedCollection } from "./collection";
+import {
+  addStationToCollection,
+  getSortedCollection,
+  removeStationFromCollection,
+} from "./collection";
 import { useInitialization } from "./useInitialization";
 
 interface CollectionContextValue {
@@ -21,6 +25,8 @@ interface CollectionContextValue {
   collectedIds: Set<string>;
   /** Rejects if the station could not be saved. */
   addStation: (station: Station) => Promise<void>;
+  /** Rejects if the station could not be removed. */
+  removeStation: (stationId: string) => Promise<void>;
 }
 
 const CollectionContext = createContext<CollectionContextValue | undefined>(
@@ -53,6 +59,16 @@ export const CollectionProvider = ({
     async (station: Station) => {
       await addStationToCollection(station);
       await loadCollection();
+      // The collection only exists here. Ask the browser not to clean it up.
+      navigator.storage?.persist?.().catch(() => {});
+    },
+    [loadCollection]
+  );
+
+  const removeStation = useCallback(
+    async (stationId: string) => {
+      await removeStationFromCollection(stationId);
+      await loadCollection();
     },
     [loadCollection]
   );
@@ -66,8 +82,9 @@ export const CollectionProvider = ({
       entries: entries ?? [],
       collectedIds: new Set(entries?.map((entry) => entry.stationId)),
       addStation,
+      removeStation,
     }),
-    [stations, entries, initError, loadError, resetDatabase, addStation]
+    [stations, entries, initError, loadError, resetDatabase, addStation, removeStation]
   );
 
   return (

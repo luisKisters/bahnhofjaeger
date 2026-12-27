@@ -51,8 +51,10 @@ export function calculateStats(
   const currentMonth = monthNumber(now);
   const entryMonths = entries.map((entry) => monthNumber(new Date(entry.timestamp)));
   const months = new Set(entryMonths);
+  // The current month still has time: without a station so far the streak is not lost yet.
+  const lastMonth = months.has(currentMonth) ? currentMonth : currentMonth - 1;
   let monthStreak = 0;
-  while (months.has(currentMonth - monthStreak)) monthStreak++;
+  while (months.has(lastMonth - monthStreak)) monthStreak++;
 
   const totalPoints = entries.reduce((sum, entry) => sum + entry.station.pointValue, 0);
 

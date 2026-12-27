@@ -52,6 +52,54 @@ interface NominatimResponse {
   boundingbox: string[];
 }
 
+const getMarkerScale = (priceClass: number, isCollected: boolean): number => {
+  const invertedScale = 8 - priceClass;
+  const baseScale = 0.5 + invertedScale * 0.1;
+  return isCollected ? baseScale * 1.2 : baseScale * 0.85;
+};
+
+const createCustomMarker = (
+  station: Station,
+  isCollected: boolean
+): HTMLElement => {
+  const color = isCollected
+    ? "var(--color-action)"
+    : "var(--color-secondary-marker, #777777)";
+  const scale = getMarkerScale(station.priceClass, isCollected);
+  const baseSize = 12;
+  const size = Math.round(baseSize * scale);
+  const el = document.createElement("div");
+  const wrapper = document.createElement("div");
+  // Bigger than the dot, so that a finger can hit it.
+  const touchSize = Math.max(24, size + 2);
+  wrapper.style.width = `${touchSize}px`;
+  wrapper.style.height = `${touchSize}px`;
+  wrapper.style.display = "flex";
+  wrapper.style.justifyContent = "center";
+  wrapper.style.alignItems = "center";
+  wrapper.style.cursor = "pointer";
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.borderRadius = "50%";
+  el.style.backgroundColor = color;
+  el.style.boxShadow = "0 0 3px rgba(0,0,0,0.3)";
+  if (size >= 14) {
+    const textEl = document.createElement("div");
+    textEl.textContent = station.priceClass.toString();
+    textEl.style.color = "white";
+    textEl.style.fontWeight = "bold";
+    textEl.style.textAlign = "center";
+    textEl.style.lineHeight = `${size}px`;
+    textEl.style.fontSize = `${Math.max(8, size / 2)}px`;
+    el.appendChild(textEl);
+  }
+  if (isCollected) {
+    el.style.zIndex = "1000";
+  }
+  wrapper.appendChild(el);
+  return wrapper;
+};
+
 /** The middle of Germany. */
 const defaultCenter: [number, number] = [10.4515, 51.1657];
 
@@ -75,6 +123,7 @@ export default function StationMap() {
   const [locationDetails, setLocationDetails] =
     useState<NominatimResponse | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
+  const openStationId = useRef<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -105,58 +154,6 @@ export default function StationMap() {
     [collectedStationIds]
   );
 
-  const getMarkerScale = (priceClass: number, isCollected: boolean): number => {
-    const invertedScale = 8 - priceClass;
-    const baseScale = 0.5 + invertedScale * 0.1;
-    return isCollected ? baseScale * 1.2 : baseScale * 0.85;
-  };
-
-  const createCustomMarker = (
-    station: Station,
-    isCollected: boolean,
-    isSelected: boolean
-  ): HTMLElement => {
-    const color = isCollected
-      ? "var(--color-action)"
-      : "var(--color-secondary-marker, #777777)";
-    const scale = getMarkerScale(station.priceClass, isCollected);
-    const baseSize = 12;
-    const size = Math.round(baseSize * scale);
-    const el = document.createElement("div");
-    const wrapper = document.createElement("div");
-    wrapper.style.width = `${size + 2}px`;
-    wrapper.style.height = `${size + 2}px`;
-    wrapper.style.display = "flex";
-    wrapper.style.justifyContent = "center";
-    wrapper.style.alignItems = "center";
-    wrapper.style.cursor = "pointer";
-    el.style.width = `${size}px`;
-    el.style.height = `${size}px`;
-    el.style.borderRadius = "50%";
-    el.style.backgroundColor = color;
-    el.style.boxShadow = "0 0 3px rgba(0,0,0,0.3)";
-    if (isSelected) {
-      el.style.border = "2px solid white";
-    } else {
-      el.style.border = "none";
-    }
-    if (size >= 14) {
-      const textEl = document.createElement("div");
-      textEl.textContent = station.priceClass.toString();
-      textEl.style.color = "white";
-      textEl.style.fontWeight = "bold";
-      textEl.style.textAlign = "center";
-      textEl.style.lineHeight = `${size}px`;
-      textEl.style.fontSize = `${Math.max(8, size / 2)}px`;
-      el.appendChild(textEl);
-    }
-    if (isCollected) {
-      el.style.zIndex = "1000";
-    }
-    wrapper.appendChild(el);
-    return wrapper;
-  };
-
   const handleAddToClientCollection = async (
     stationToCollect: Station
   ): Promise<boolean> => {
@@ -169,72 +166,43 @@ export default function StationMap() {
       // 2. Save it. This also updates the markers and the statistics.
       await addStation(stationToCollect);
 
-      // 3. (Optional) Notify the server (fire-and-forget)
-      fetch("/api/collection/add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stationId: stationToCollect.id }),
-      })
-        .then(async (apiResponse) => {
-          if (!apiResponse.ok) {
-            const errorData = await apiResponse.json();
-            console.warn(
-              "API call to acknowledge station addition failed:",
-              errorData.error || apiResponse.statusText
-            );
-          } else {
-            console.log(
-              "API call to acknowledge station addition successful."
-            );
-          }
-        })
-        .catch((apiError) => {
-          console.warn(
-            "API call to acknowledge station addition failed:",
-            apiError
-          );
-        });
-
       return true;
     } catch (error) {
       console.error("Error adding station to client collection:", error);
       return false;
     } finally {
-      // 4. Clear loading state for this specific station
+      // 3. Clear loading state for this specific station
       setAddingToCollection(null);
     }
   };
 
-  const fetchLocationDetails = async (lat: number, lon: number) => {
+  const fetchLocationDetails = async (station: Station) => {
+    if (!station.latitude || !station.longitude) return;
+    // A slow answer must not end up at the station that was opened after it.
+    const isCurrent = () => openStationId.current === station.id;
     try {
       setLocationLoading(true);
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=1`,
-        {
-          headers: {
-            "User-Agent": "Bahnhofjaeger/1.0 (luis.w.kisters@gmail.com)",
-          },
-        }
+        `https://nominatim.openstreetmap.org/reverse?lat=${station.latitude}&lon=${station.longitude}&format=json&addressdetails=1`
       );
       if (!response.ok) throw new Error("Failed to fetch location details");
       const data: NominatimResponse = await response.json();
-      setLocationDetails(data);
+      if (!data.address) throw new Error("No address for this location");
+      if (isCurrent()) setLocationDetails(data);
     } catch (error) {
       console.error("Error fetching location details:", error);
-      setLocationDetails(null);
     } finally {
-      setLocationLoading(false);
+      if (isCurrent()) setLocationLoading(false);
     }
   };
 
-  const openStationDetails = (station: Station) => {
+  const openStationDetails = useCallback((station: Station) => {
+    openStationId.current = station.id;
     setSelectedStation(station);
     setBottomSheetOpen(true);
     setLocationDetails(null);
-    if (station.latitude && station.longitude) {
-      fetchLocationDetails(station.latitude, station.longitude);
-    }
-  };
+    setLocationLoading(false);
+  }, []);
 
   // The map container is only on the page while the device is online.
   useEffect(() => {
@@ -247,14 +215,19 @@ export default function StationMap() {
         zoom: 5,
         maxZoom: 18,
         minZoom: 3,
-        attributionControl: false,
+        attributionControl: { compact: true },
         navigationControl: false,
         geolocateControl: false,
+      });
+      let styleLoaded = false;
+      newMap.on("style.load", () => {
+        styleLoaded = true;
       });
       newMap.on("load", () => setMapLoaded(true));
       newMap.on("error", (e) => {
         console.error("Map error:", e);
-        setLoadError("Fehler beim Laden der Karte");
+        // One missing tile on a bad connection is no reason to take the map away.
+        if (!styleLoaded) setLoadError("Fehler beim Laden der Karte");
       });
       map.current = newMap;
       return () => {
@@ -281,69 +254,68 @@ export default function StationMap() {
     }
     const mapInstance = map.current;
     const maxMarkers = 400;
-    cleanupMarkers();
 
-    const bounds = mapInstance.getBounds();
-    const visibleStations = allStationsData.filter((station) => {
-      if (!station.latitude || !station.longitude) return false;
-      return bounds.contains([
-        station.longitude as number,
-        station.latitude as number,
-      ]);
-    });
+    // Only the most important stations of the visible part, so this runs after every move.
+    const drawMarkers = () => {
+      cleanupMarkers();
 
-    let filteredStations = visibleStations;
-    if (!showUncollected) {
-      filteredStations = visibleStations.filter((station) =>
-        collectedStationIds.has(station.id)
-      );
-    }
+      const bounds = mapInstance.getBounds();
+      const visibleStations = allStationsData.filter((station) => {
+        if (!station.latitude || !station.longitude) return false;
+        return bounds.contains([
+          station.longitude as number,
+          station.latitude as number,
+        ]);
+      });
 
-    let stationsToShow = filteredStations;
-    if (filteredStations.length > maxMarkers) {
-      const collectedInView = filteredStations.filter((s) =>
-        collectedStationIds.has(s.id)
-      );
-      const uncollectedInView = filteredStations
-        .filter((s) => !collectedStationIds.has(s.id))
-        .sort((a, b) => a.priceClass - b.priceClass);
-      const remainingSlots = Math.max(0, maxMarkers - collectedInView.length);
-      stationsToShow = [
-        ...collectedInView,
-        ...uncollectedInView.slice(0, remainingSlots),
-      ];
-    }
+      let filteredStations = visibleStations;
+      if (!showUncollected) {
+        filteredStations = visibleStations.filter((station) =>
+          collectedStationIds.has(station.id)
+        );
+      }
 
-    stationsToShow.sort((a, b) => {
-      const aCollected = collectedStationIds.has(a.id);
-      const bCollected = collectedStationIds.has(b.id);
-      if (aCollected === bCollected) return a.priceClass - b.priceClass;
-      return aCollected ? 1 : -1;
-    });
+      let stationsToShow = filteredStations;
+      if (filteredStations.length > maxMarkers) {
+        const collectedInView = filteredStations.filter((s) =>
+          collectedStationIds.has(s.id)
+        );
+        const uncollectedInView = filteredStations
+          .filter((s) => !collectedStationIds.has(s.id))
+          .sort((a, b) => a.priceClass - b.priceClass);
+        const remainingSlots = Math.max(0, maxMarkers - collectedInView.length);
+        stationsToShow = [
+          ...collectedInView,
+          ...uncollectedInView.slice(0, remainingSlots),
+        ];
+      }
 
-    stationsToShow.forEach((station) => {
-      const longitude = station.longitude as number;
-      const latitude = station.latitude as number;
-      const isCollected = collectedStationIds.has(station.id);
-      const markerElement = createCustomMarker(station, isCollected, false);
-      const marker = new maptilersdk.Marker({ element: markerElement })
-        .setLngLat([longitude, latitude])
-        .addTo(mapInstance);
-      marker
-        .getElement()
-        .addEventListener("click", () => openStationDetails(station));
-      markersRef.current.push(marker);
-    });
+      stationsToShow.sort((a, b) => {
+        const aCollected = collectedStationIds.has(a.id);
+        const bCollected = collectedStationIds.has(b.id);
+        if (aCollected === bCollected) return a.priceClass - b.priceClass;
+        return aCollected ? 1 : -1;
+      });
 
-    const handleMoveEnd = () => {
-      console.log(
-        "Map move end, markers might re-evaluate based on visibility logic."
-      );
+      stationsToShow.forEach((station) => {
+        const longitude = station.longitude as number;
+        const latitude = station.latitude as number;
+        const isCollected = collectedStationIds.has(station.id);
+        const markerElement = createCustomMarker(station, isCollected);
+        const marker = new maptilersdk.Marker({ element: markerElement })
+          .setLngLat([longitude, latitude])
+          .addTo(mapInstance);
+        marker
+          .getElement()
+          .addEventListener("click", () => openStationDetails(station));
+        markersRef.current.push(marker);
+      });
     };
 
-    mapInstance.on("moveend", handleMoveEnd);
+    drawMarkers();
+    mapInstance.on("moveend", drawMarkers);
     return () => {
-      mapInstance.off("moveend", handleMoveEnd);
+      mapInstance.off("moveend", drawMarkers);
       cleanupMarkers();
     };
   }, [
@@ -351,7 +323,6 @@ export default function StationMap() {
     mapLoaded,
     collectedStationIds,
     showUncollected,
-    createCustomMarker,
     openStationDetails,
   ]);
 
@@ -425,7 +396,7 @@ export default function StationMap() {
             <Button
               variant="secondary"
               className="absolute top-4 right-4 z-10 shadow-lg rounded-lg mt-[60px] bg-background-secondary w-14 h-14 p-1 flex items-center justify-center"
-              aria-label="Map Settings"
+              aria-label="Karteneinstellungen"
             >
               <Settings
                 strokeWidth={2.5}
@@ -436,7 +407,7 @@ export default function StationMap() {
           </DialogTrigger>
           <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
-              <DialogTitle>Karten Einstellungen</DialogTitle>
+              <DialogTitle>Karteneinstellungen</DialogTitle>
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="flex items-center justify-between">
@@ -457,11 +428,11 @@ export default function StationMap() {
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center">
                     <span className="inline-block w-3 h-3 rounded-full bg-[var(--color-action)] mr-2"></span>{" "}
-                    Collected Station (Red)
+                    Gesammelt
                   </div>
                   <div className="flex items-center">
-                    <span className="inline-block w-3 h-3 rounded-full bg-[var(--color-secondary-marker, #777777)] mr-2"></span>{" "}
-                    Not Collected Station (Gray)
+                    <span className="inline-block w-3 h-3 rounded-full bg-[#777777] mr-2"></span>{" "}
+                    Noch nicht gesammelt
                   </div>
                   <p className="text-gray-500 mt-1">
                     Größere Marker = höhere Preisklasse (kleinere Zahl).
@@ -481,6 +452,9 @@ export default function StationMap() {
         isOpen={bottomSheetOpen}
         onClose={() => setBottomSheetOpen(false)}
         onAddToClientCollection={handleAddToClientCollection}
+        onShowDetails={(station) => {
+          if (!locationDetails) fetchLocationDetails(station);
+        }}
         isCollected={isStationCollected}
         isAddingToCollection={addingToCollection}
         locationDetails={locationDetails}

@@ -34,7 +34,7 @@ export default function StatsCard(props: { stats: CollectionStats }) {
         WebkitBackgroundClip: "text",
         WebkitTextFillColor: "transparent",
       };
-    } else if (level.toLowerCase().includes("master")) {
+    } else if (level.toLowerCase().includes("meister")) {
       // Master gradient from second image
       return {
         background:
@@ -142,7 +142,7 @@ export default function StatsCard(props: { stats: CollectionStats }) {
           >
             {stats.level}
           </div>
-          <div className="text-sm font-medium text-shadow-lg">Stations</div>
+          <div className="text-sm font-medium text-shadow-lg">Level</div>
         </div>
 
         <div className="flex flex-col justify-center item-center text-center bg-background-secondary p-4 rounded-lg h-26">

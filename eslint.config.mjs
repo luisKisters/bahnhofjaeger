@@ -10,6 +10,8 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  // Generated files (build, service worker)
+  { ignores: [".next/**", "out/**", "release/**", "public/sw*", "next-env.d.ts"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     rules: {
@@ -18,6 +20,11 @@ const eslintConfig = [
       "@typescript-eslint/no-empty-object-type": "off",
       "@typescript-eslint/no-empty-object-type": "off",
     },
+  },
+  {
+    // These scripts run directly in Node as CommonJS
+    files: ["scripts/*.js", "data/*.js"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
 ];
 
