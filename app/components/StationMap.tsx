@@ -24,6 +24,8 @@ if (!process.env.NEXT_PUBLIC_MAPTILER_API_KEY) {
   );
 } else {
   maptilersdk.config.apiKey = process.env.NEXT_PUBLIC_MAPTILER_API_KEY;
+  // The privacy page promises that there is no analysis.
+  maptilersdk.config.telemetry = false;
 }
 
 // Type for Nominatim API response
@@ -112,7 +114,7 @@ export default function StationMap() {
     () => stations.filter((station) => station.latitude && station.longitude),
     [stations]
   );
-  const markersRef = useRef<maptilersdk.Marker[]>([]);
+  const markersRef = useRef<{ marker: maptilersdk.Marker; station: Station }[]>([]);
   const [showUncollected, setShowUncollected] = useState(true);
   const [addingToCollection, setAddingToCollection] = useState<string | null>(
     null
@@ -124,7 +126,7 @@ export default function StationMap() {
     useState<NominatimResponse | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const openStationId = useRef<string | null>(null);
-  const [isOnline, setIsOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Check online status
@@ -220,17 +222,22 @@ export default function StationMap() {
         geolocateControl: false,
       });
       let styleLoaded = false;
+      let removed = false;
+      // The dots do not need the tiles, and "load" never comes if the tile index fails.
       newMap.on("style.load", () => {
+        if (removed) return;
         styleLoaded = true;
+        setMapLoaded(true);
       });
-      newMap.on("load", () => setMapLoaded(true));
       newMap.on("error", (e) => {
+        if (removed) return; // for example requests that end after the device went offline
         console.error("Map error:", e);
         // One missing tile on a bad connection is no reason to take the map away.
         if (!styleLoaded) setLoadError("Fehler beim Laden der Karte");
       });
       map.current = newMap;
       return () => {
+        removed = true;
         newMap.remove();
         map.current = null;
         setMapLoaded(false);
@@ -243,7 +250,7 @@ export default function StationMap() {
 
   const cleanupMarkers = () => {
     if (markersRef.current.length > 0) {
-      markersRef.current.forEach((marker) => marker.remove());
+      markersRef.current.forEach(({ marker }) => marker.remove());
       markersRef.current = [];
     }
   };
@@ -254,6 +261,16 @@ export default function StationMap() {
     }
     const mapInstance = map.current;
     const maxMarkers = 400;
+
+    // The touch areas are bigger than the dots and overlap, so the nearest dot counts.
+    const openNearest = (event: MouseEvent) => {
+      const distance = ({ marker }: { marker: maptilersdk.Marker }) => {
+        const { left, top, width, height } = marker.getElement().getBoundingClientRect();
+        return Math.hypot(left + width / 2 - event.clientX, top + height / 2 - event.clientY);
+      };
+      const nearest = markersRef.current.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+      openStationDetails(nearest.station);
+    };
 
     // Only the most important stations of the visible part, so this runs after every move.
     const drawMarkers = () => {
@@ -305,10 +322,8 @@ export default function StationMap() {
         const marker = new maptilersdk.Marker({ element: markerElement })
           .setLngLat([longitude, latitude])
           .addTo(mapInstance);
-        marker
-          .getElement()
-          .addEventListener("click", () => openStationDetails(station));
-        markersRef.current.push(marker);
+        markerElement.addEventListener("click", openNearest);
+        markersRef.current.push({ marker, station });
       });
     };
 

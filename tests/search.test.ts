@@ -15,6 +15,7 @@ const stations = csv
     name: row[3],
     priceClass: Number(row[4]),
     state: row[5],
+    city: row[10],
     pointValue: row[21] === "true" ? 100 : (8 - Number(row[4])) * 10,
   })) as Station[];
 
@@ -42,12 +43,23 @@ const FIRST_RESULTS = {
     ["erlangen hbf", "Erlangen"],
     ["münchen ostbahnhof", "München Ost"],
     ["münster westfalen", "Münster (Westf) Hbf"],
+    ["köln bhf", "Köln Hbf"],
+    ["erlangen bhf.", "Erlangen"],
+    ["s-bahnhof alexanderplatz", "Alexanderplatz"],
   ],
   "words without the punctuation of the name": [
     ["hamburg altona", "Hamburg-Altona"],
     ["köln messe", "Köln Messe/Deutz"],
     ["frankfurt am main hbf", "Frankfurt (Main) Hbf"],
     ["frankfurt fl", "Frankfurt (Main) Flughafen Regionalbahnhof"],
+  ],
+  "the city in front of a name that leaves it out": [
+    ["berlin alexanderplatz", "Alexanderplatz"],
+    ["hamburg sternschanze", "Sternschanze"],
+  ],
+  "no space between the words": [
+    ["badkissingen", "Bad Kissingen"],
+    ["badenbaden", "Baden-Baden"],
   ],
   typos: [
     ["düseldorf", "Düsseldorf Hbf"],
@@ -91,10 +103,12 @@ test("main stations stay visible while Hauptbahnhof is typed", () => {
 
 test("every station is found with Bahnhof added", () => {
   const sample = stations.filter((_, index) => index % 20 === 0);
-  const missing = sample
-    .map(({ name }) => name)
-    .filter((name) => searchStations(stations, `${name} Bahnhof`).length === 0);
-  assert.deepEqual(missing, []);
+  for (const added of ["Bahnhof", "Bhf"]) {
+    const missing = sample.filter(
+      ({ id, name }) => !searchStations(stations, `${name} ${added}`).some((found) => found.id === id)
+    );
+    assert.deepEqual(missing.map(({ name }) => name), [], added);
+  }
   // "Wiesbaden Hbf" also has every word of this query
   assert.equal(names("baden-baden bahnhof")[0], "Baden-Baden");
 });
