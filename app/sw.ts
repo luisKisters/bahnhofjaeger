@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist } from "serwist";
+import { disableNavigationPreload, Serwist } from "serwist";
 
 // Safari patch for FetchEvent.respondWith
 const setupSafariPatch = () => {
@@ -61,11 +61,14 @@ declare const self: WorkerGlobalScope;
 // Apply Safari patch
 setupSafariPatch();
 
+// The pages come from the cache. With preload they would wait for the network first, and on a
+// train that can take minutes. Earlier versions switched it on, and the browser remembers that.
+disableNavigationPreload();
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
-  navigationPreload: true,
   runtimeCaching: defaultCache,
   // Disable debug logs
   disableDevLogs: process.env.NODE_ENV === "production",

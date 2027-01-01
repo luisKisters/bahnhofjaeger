@@ -11,7 +11,7 @@ const LONG_FORMS: Record<string, string> = {
 };
 
 /** Words that people add to any station: "Erlangen Bahnhof" is only "Erlangen" in the data. */
-const STATION_WORDS = ["hbf", "hauptbahnhof", "bf", "bahnhof"];
+const STATION_WORDS = ["hbf", "hauptbahnhof", "bf", "bhf", "bahnhof"];
 
 const MIN_SUBSTRING_LENGTH = 3;
 const MIN_TYPO_LENGTH = 4;
@@ -24,6 +24,9 @@ function toWords(text: string): Word[] {
   return text
     .toLowerCase()
     .replace(/ß/g, "ss")
+    // "S-Bahnhof Pankow" and "Pankow Bhf" are "Pankow" and "Pankow Bf".
+    .replace(/(^|\s)[su][\s-]+(?=(bahnhof|bhf|bf)\b)/g, "$1")
+    .replace(/\bbhf\b/g, "bf")
     .split(/[^\p{Letter}\p{Number}\p{Mark}]+/u)
     .filter(Boolean)
     .map((word) => {
@@ -98,26 +101,45 @@ function compareWords(query: Word, name: Word, allowTypos: boolean): number {
   );
 }
 
-/** 0 if a required word of the query is missing in the name, otherwise higher is better. */
-function scoreName(query: Word[], name: Word[], allowTypos: boolean): number {
+/**
+ * 0 if a required word of the query is missing, otherwise higher is better. Many names leave
+ * out the city: "Berlin Alexanderplatz" is only "Alexanderplatz" in the data. So a word can
+ * also be in the place, but at least one has to be in the name.
+ */
+function scoreStation(query: Word[], { name, place }: StationWords, allowTypos: boolean): number {
   const isOptional = (word: Word) => OPTIONAL_WORDS.has(word[0]);
   const allOptional = query.every(isOptional);
   let total = 0;
+  let isNamed = false;
   for (const word of query) {
     const best = Math.max(0, ...name.map((n) => compareWords(word, n, allowTypos)));
-    if (best === 0 && (allOptional || !isOptional(word))) return 0;
-    total += best;
+    if (best > 0) {
+      total += best;
+      isNamed ||= allOptional || !isOptional(word);
+    } else if (allOptional || !isOptional(word)) {
+      if (!place.some((p) => compareWords(word, p, false) > 0)) return 0;
+    }
   }
+  if (!isNamed) return 0;
   const startsAlike = name.length > 0 && compareWords(query[0], name[0], allowTypos) > 0;
   return total / query.length + (startsAlike ? 0.3 : 0);
 }
 
-const wordCache = new WeakMap<Station, Word[]>();
+interface StationWords {
+  name: Word[];
+  /** City and state */
+  place: Word[];
+}
 
-function stationWords(station: Station): Word[] {
+const wordCache = new WeakMap<Station, StationWords>();
+
+function stationWords(station: Station): StationWords {
   let words = wordCache.get(station);
   if (!words) {
-    words = toWords(station.name).map(withOtherForms);
+    words = {
+      name: toWords(station.name).map(withOtherForms),
+      place: toWords(`${station.city ?? ""} ${station.state}`),
+    };
     wordCache.set(station, words);
   }
   return words;
@@ -131,9 +153,9 @@ function rankStations(
   return stations
     .map((station) => {
       const words = stationWords(station);
-      const match = scoreName(query, words, allowTypos);
+      const match = scoreStation(query, words, allowTypos);
       // Among similar matches, important stations and short names come first.
-      const rank = match + station.pointValue / 500 - words.length / 100;
+      const rank = match + station.pointValue / 500 - words.name.length / 100;
       return { station, match, rank };
     })
     .filter(({ match }) => match > 0)
@@ -141,11 +163,14 @@ function rankStations(
     .map(({ station }) => station);
 }
 
+/** Also finds "badkissingen". */
 function isFullName(query: Word[], station: Station): boolean {
-  const name = stationWords(station);
+  const { name } = stationWords(station);
+  const joined = (words: Word[]) => words.map(([spelling]) => spelling).join("");
   return (
-    name.length === query.length &&
-    name.every((word, index) => query[index].some((spelling) => word.includes(spelling)))
+    joined(name) === joined(query) ||
+    (name.length === query.length &&
+      name.every((word, index) => query[index].some((spelling) => word.includes(spelling))))
   );
 }
 
@@ -166,9 +191,7 @@ export function searchStations(
   const queries = [words, nameWords].filter((candidate) => candidate.length > 0);
   // "Baden-Baden Bahnhof" also fits "Wiesbaden Hbf", but there is a station with exactly this name.
   const fullNames =
-    nameWords.length < words.length
-      ? stations.filter((station) => isFullName(nameWords, station))
-      : [];
+    nameWords.length > 0 ? stations.filter((station) => isFullName(nameWords, station)) : [];
 
   for (const allowTypos of [false, true]) {
     for (const candidate of queries) {

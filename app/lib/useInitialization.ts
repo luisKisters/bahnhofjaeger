@@ -28,6 +28,7 @@ export function useInitialization() {
 
   // Deletes the stations and the collection. Only offered on the error screen.
   const resetDatabase = useCallback(async () => {
+    if (!window.confirm("Das löscht auch deine Sammlung. Wirklich alles löschen?")) return;
     const db = await getDB();
     db.close();
     window.indexedDB.deleteDatabase("bahnhofjaeger-db");

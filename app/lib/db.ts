@@ -104,6 +104,10 @@ export async function initDB(): Promise<IDBPDatabase<BahnhofjaegerDB>> {
         db.createObjectStore("stats", { keyPath: "key" });
       }
     },
+    // Browsers can close the connection while the app is in the background.
+    terminated() {
+      dbPromise = null;
+    },
   });
 }
 
@@ -112,7 +116,10 @@ let dbPromise: Promise<IDBPDatabase<BahnhofjaegerDB>> | null = null;
 
 export function getDB(): Promise<IDBPDatabase<BahnhofjaegerDB>> {
   if (!dbPromise) {
-    dbPromise = initDB();
+    dbPromise = initDB().catch((error) => {
+      dbPromise = null; // the next call tries again
+      throw error;
+    });
   }
   return dbPromise;
 }
